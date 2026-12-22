@@ -4,7 +4,6 @@ CLASS z2ui5_cl_docx_editor DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mv_delivery TYPE abap_bool.
     DATA mv_note TYPE string.
     DATA mv_customer TYPE string.
-    DATA mv_code TYPE string.
     DATA mv_status TYPE string.
     DATA mv_type TYPE string.
     TYPES: BEGIN OF ty_field,
@@ -20,6 +19,7 @@ CLASS z2ui5_cl_docx_editor DEFINITION PUBLIC FINAL CREATE PUBLIC.
 
   PROTECTED SECTION.
     DATA client TYPE REF TO z2ui5_if_client.
+    DATA mv_code TYPE string.
     DATA logo TYPE xstring.
     DATA template TYPE xstring.
     DATA document TYPE xstring.
