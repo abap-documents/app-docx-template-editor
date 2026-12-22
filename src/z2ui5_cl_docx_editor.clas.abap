@@ -5,6 +5,9 @@ CLASS z2ui5_cl_docx_editor DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mv_note TYPE string.
     DATA mv_rows TYPE string.
     DATA mv_customer TYPE string.
+    DATA mv_number TYPE string.
+    DATA mv_company TYPE string.
+    DATA mv_address TYPE string.
     DATA mv_status TYPE string.
     DATA mv_type TYPE string.
     TYPES: BEGIN OF ty_field,
@@ -38,6 +41,9 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
     TRY.
         IF client->check_on_init( ) OR event = `EXAMPLE`.
           CLEAR: mv_delivery, logo.
+          mv_number = `4711`.
+          mv_company = `ACME GmbH`.
+          mv_address = `Example Street 1`.
           mv_customer = `Example AG`.
           mv_rows = |P100;Paper;2 boxes;100.00\nP200;Ink;1 unit;50.00|.
           example( ).
@@ -147,8 +153,8 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
                note TYPE string,
                t_items TYPE STANDARD TABLE OF ty_item WITH EMPTY KEY,
              END OF ty_order.
-      DATA(order) = VALUE ty_order( name = mv_customer street = `Example Street 1` city = `10115 Berlin`
-        sender = `ACME GmbH, Example Street 2` company = `ACME GmbH` date = `20261222` number = `4711` currency = `EUR` note = mv_note ).
+      DATA(order) = VALUE ty_order( name = mv_customer street = mv_address city = `10115 Berlin`
+        sender = mv_company company = mv_company date = `20261222` number = mv_number currency = `EUR` note = mv_note ).
       DATA rows TYPE string_table.
       DATA parts TYPE string_table.
       SPLIT mv_rows AT |\n| INTO TABLE rows.
@@ -181,6 +187,7 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
       TYPES END OF ty_delivery.
       DATA(delivery) = CORRESPONDING ty_delivery( zabapdoc_cl_adoc_docx_demo=>data( ) ).
       delivery-customer-name = mv_customer.
+      delivery-number = mv_number.
       delivery-note = mv_note.
       delivery-logo = logo.
       CLEAR mt_fields.
@@ -360,6 +367,9 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
     node->tag( `Text` )->a( n = `text` v = `Business templates use sample addresses and EUR. Enter material, name, quantity and amount separated by semicolons.` ).
     node->tag( `TextArea` )->a( n = `value` v = client->_bind( mv_rows ) )->a( n = `width` v = `100%` ).
     node->tag( `CheckBox` )->a( n = `text` v = `Use delivery data for this template` )->a( n = `selected` v = client->_bind( mv_delivery ) ).
+    node->tag( `Input` )->a( n = `value` v = client->_bind( mv_number ) )->a( n = `placeholder` v = `Order number` ).
+    node->tag( `Input` )->a( n = `value` v = client->_bind( mv_company ) )->a( n = `placeholder` v = `Company for business templates` ).
+    node->tag( `Input` )->a( n = `value` v = client->_bind( mv_address ) )->a( n = `placeholder` v = `Street for business templates` ).
     node->tag( `Input` )->a( n = `value` v = client->_bind( mv_customer ) )->a( n = `placeholder` v = `Customer name` ).
     node->tag( `TextArea` )->a( n = `value` v = client->_bind( mv_note ) )->a( n = `width` v = `100%` )->a( n = `placeholder` v = `Paste a text block for the conditional note` ).
     node->tag( n = `FileUploader` ns = `z2ui5`
