@@ -64,3 +64,9 @@ npm run serve
 [Studio](https://abap-documents.github.io/app-document-studio/) · [Guides](https://abap-documents.github.io/docs/) · [Templates](https://github.com/abap-documents/templates)
 
 The shared workflows check Standard ABAP 7.50 syntax, transpiled unit tests and Chromium. SAP runtime compatibility and physical output remain unverified.
+
+### ABAP versions
+
+The compatibility workflow checks Cloud syntax and rewrites a copy for Standard ABAP 7.02. Run `npm ci && npm run prepare:deps && node scripts/compat.mjs` locally. Use the generated `702` branch with the corresponding [dependency revisions](.github/702.json) on older systems. Syntax checks do not verify SAP activation, UI5 runtime or platform-specific APIs.
+
+Open a [business template](https://github.com/abap-documents/templates/tree/main/word) for a quotation, order confirmation or pro forma invoice. The editor recognizes COMPANY and the T_ITEMS loop. Set the customer, note and item rows in the delivery panel. The sample uses EUR, fixed addresses, date and document number. Use the exported ABAP type with your own business data before sending a document.
