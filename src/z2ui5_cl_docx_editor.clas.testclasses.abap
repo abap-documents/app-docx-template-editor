@@ -1,0 +1,30 @@
+CLASS ltcl_app DEFINITION DEFERRED.
+CLASS z2ui5_cl_docx_editor DEFINITION LOCAL FRIENDS ltcl_app.
+
+CLASS ltcl_app DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS example FOR TESTING.
+    METHODS reject_complex FOR TESTING.
+ENDCLASS.
+
+CLASS ltcl_app IMPLEMENTATION.
+  METHOD example.
+    DATA(app) = NEW z2ui5_cl_docx_editor( ).
+    app->example( ).
+    app->mv_type = `Success`.
+    app->refresh( ).
+    cl_abap_unit_assert=>assert_not_initial( app->mv_status ).
+    cl_abap_unit_assert=>assert_equals( act = lines( app->mt_fields ) exp = 3 ).
+    cl_abap_unit_assert=>assert_char_cp( act = app->mv_preview exp = `*4711*Alex Miller*Dock 4*` ).
+    app->mt_fields[ name = `CUSTOMER` ]-value = `A & B`.
+    app->refresh( ).
+    cl_abap_unit_assert=>assert_char_cp( act = app->mv_preview exp = `*A & B*` ).
+  ENDMETHOD.
+  METHOD reject_complex.
+    DATA(app) = NEW z2ui5_cl_docx_editor( ).
+    app->template = zabapdoc_cl_adoc_docx_demo=>template( ).
+    app->refresh( ).
+    cl_abap_unit_assert=>assert_initial( app->document ).
+    cl_abap_unit_assert=>assert_equals( act = app->mv_type exp = `Error` ).
+  ENDMETHOD.
+ENDCLASS.
