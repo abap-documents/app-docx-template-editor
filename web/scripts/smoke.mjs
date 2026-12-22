@@ -26,6 +26,8 @@ try {
   assert.equal(file.suggestedFilename(), "filled.docx");
   const content = await fs.readFile(await file.path());
   assert.ok(content.includes("PK"), "Unexpected export content");
+  await click("Delivery example");
+  await visible("sample items");
   assert.deepEqual(failures, []);
   console.log(url, file.suggestedFilename(), content.length, "bytes");
 } catch (error) {

@@ -7,7 +7,15 @@ as {CUSTOMER}. Edit the detected fields, review the extracted text and save
 the filled Word document. Repeated markers share one value. Empty fields
 block the filled export. The preview shows extracted text, not pagination.
 Use simple ABAP component names, up to 30 characters. Nested paths, loops,
-conditions, pictures and typed formatters are inspection only.
+conditions, pictures and typed formatters are inspection only in generic mode.
+Download ABAP to get a type for the detected fields.
+
+Choose Delivery example to fill repeating T_ITEMS and a conditional NOTE.
+Paste a resolved Studio text into the note or clear it to hide the paragraph.
+For your own delivery template, use the exported type. To replace a logo,
+give a picture the alternative text {LOGO} in Word, upload the template and
+select Delivery logo. The built-in example contains no picture.
+Delivery data includes sample items. Always check output before use.
 
 ![Example screen](docs/example.png)
 
@@ -50,3 +58,9 @@ npx playwright install chromium
 npm test
 npm run serve
 ```
+
+## Document tools
+
+[Studio](https://abap-documents.github.io/app-document-studio/) · [Guides](https://abap-documents.github.io/docs/) · [Templates](https://github.com/abap-documents/templates)
+
+The shared workflows check Standard ABAP 7.50 syntax, transpiled unit tests and Chromium. SAP runtime compatibility and physical output remain unverified.
