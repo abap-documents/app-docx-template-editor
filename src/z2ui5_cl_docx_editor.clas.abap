@@ -1,6 +1,9 @@
 CLASS z2ui5_cl_docx_editor DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES z2ui5_if_app.
+    DATA mv_delivery TYPE abap_bool.
+    DATA mv_note TYPE string.
+    DATA mv_customer TYPE string.
     DATA mv_status TYPE string.
     DATA mv_type TYPE string.
     TYPES: BEGIN OF ty_field,
@@ -16,6 +19,8 @@ CLASS z2ui5_cl_docx_editor DEFINITION PUBLIC FINAL CREATE PUBLIC.
 
   PROTECTED SECTION.
     DATA client TYPE REF TO z2ui5_if_client.
+    DATA mv_code TYPE string.
+    DATA logo TYPE xstring.
     DATA template TYPE xstring.
     DATA document TYPE xstring.
     METHODS example.
@@ -31,19 +36,37 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
     DATA(event) = client->get_event( ).
     TRY.
         IF client->check_on_init( ) OR event = `EXAMPLE`.
+          CLEAR: mv_delivery, logo.
           example( ).
+        ENDIF.
+        IF event = `DELIVERY`.
+          mv_delivery = abap_true.
+          template = zabapdoc_cl_adoc_docx_demo=>template( ).
+          mv_customer = `Example AG`.
+          mv_note = `Thank you for your order.`.
+          CLEAR: mt_fields, logo.
+        ENDIF.
+        IF event = `PICTURE`.
+          IF strlen( mv_upload ) > 4000000.
+            RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Choose a logo under 2 MB.`.
+          ENDIF.
+          logo = z2ui5_cl_utk_util_context=>conv_get_xstring_by_data_uri( mv_upload ).
+          mv_delivery = abap_true.
         ENDIF.
         IF event = `UPLOAD`.
           IF strlen( mv_upload ) > 14000000.
             RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Choose a file smaller than 10 MB.`.
           ENDIF.
-          CLEAR mt_fields.
+          CLEAR: mt_fields, logo.
           template = z2ui5_cl_utk_util_context=>conv_get_xstring_by_data_uri( mv_upload ).
         ENDIF.
         mv_type = `Success`.
         " Downloads always use the current input, even without a prior preview.
         refresh( ).
         IF mv_type <> `Error`.
+          IF event = `CODE`.
+            download( content = z2ui5_cl_utk_util_context=>conv_get_xstring_by_string( mv_code ) mime = `text/plain` filename = `fields.abap` ).
+          ENDIF.
           IF event = `TEMPLATE`.
             download( content = template
                       mime = `application/vnd.openxmlformats-officedocument.wordprocessingml.document` filename = `template.docx` ).
@@ -98,11 +121,33 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
     ENDLOOP.
     mt_fields = fields.
     mv_markers = concat_lines_of( table = markers sep = |\n| ).
+    CLEAR mv_code.
+    IF mv_delivery = abap_true.
+      TYPES BEGIN OF ty_delivery.
+      INCLUDE TYPE zabapdoc_cl_adoc_docx_demo=>ty_s_delivery.
+      TYPES logo TYPE xstring.
+      TYPES END OF ty_delivery.
+      DATA(delivery) = CORRESPONDING ty_delivery( zabapdoc_cl_adoc_docx_demo=>data( ) ).
+      delivery-customer-name = mv_customer.
+      delivery-note = mv_note.
+      delivery-logo = logo.
+      CLEAR mt_fields.
+      document = zabapdoc_cl_adoc_docx=>fill_strict( template = template data = delivery ).
+      mv_preview = zabapdoc_cl_adoc_docx=>read( document )->text( ).
+      mv_status = |Delivery / { lines( delivery-t_items ) } sample items|.
+      mv_code = |TYPES BEGIN OF ty_delivery.\nINCLUDE TYPE zabapdoc_cl_adoc_docx_demo=>ty_s_delivery.\nTYPES logo TYPE xstring.\nTYPES END OF ty_delivery.|.
+      RETURN.
+    ENDIF.
     IF unsupported = abap_true OR names IS INITIAL OR lines( names ) > 200.
       mv_type = `Error`.
       mv_status = `Use 1 to 200 plain text fields like {NAME}. Nested fields, formats, loops, pictures and conditions are inspection only.`.
       RETURN.
     ENDIF.
+    mv_code = `TYPES BEGIN OF ty_fields.`.
+    LOOP AT names INTO DATA(component).
+      mv_code = mv_code && |\nTYPES { component } TYPE string.|.
+    ENDLOOP.
+    mv_code = mv_code && |\nTYPES END OF ty_fields.|.
     DATA(buffer) = z2ui5_cl_utk_util_context=>rtti_create_tab_by_names( names ).
     ASSIGN buffer->* TO <rows>.
     APPEND INITIAL LINE TO <rows> ASSIGNING FIELD-SYMBOL(<row>).
@@ -181,12 +226,16 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
         )->a( n = `text` v = `Filled DOCX`
         )->a( n = `press` v = client->_event( `DOCX` )
         )->a( n = `icon` v = `sap-icon://download` ).
+    bar->tag( `Button` )->a( n = `text` v = `Delivery example` )->a( n = `press` v = client->_event( `DELIVERY` ) ).
+    bar->tag( `Button` )->a( n = `text` v = `ABAP` )->a( n = `press` v = client->_event( `CODE` ) ).
     bar->tag( `ToolbarSpacer` ).
     bar->tag( `Button`
         )->a( n = `text` v = `Preview`
         )->a( n = `press` v = client->_event( `RUN` )
         )->a( n = `icon` v = `sap-icon://refresh`
         )->a( n = `type` v = `Emphasized` ).
+    bar->tag( `Link` )->a( n = `text` v = `Studio` )->a( n = `href` v = `https://abap-documents.github.io/app-document-studio/` )->a( n = `target` v = `_blank` ).
+    bar->tag( `Link` )->a( n = `text` v = `Docs` )->a( n = `href` v = `https://abap-documents.github.io/docs/` )->a( n = `target` v = `_blank` ).
     body = page->ele( `VBox`
         )->a( n = `class` v = `sapUiResponsiveContentPadding` ).
     body->tag( `MessageStrip`
@@ -254,6 +303,18 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
         )->a( n = `rows` v = `8`
         )->a( n = `editable` v = `false` ).
 
+    node = body->ele( `Panel` )->a( n = `headerText` v = `Delivery template with repeating items and optional note` ).
+    node->tag( `CheckBox` )->a( n = `text` v = `Use delivery data for this template` )->a( n = `selected` v = client->_bind( mv_delivery ) ).
+    node->tag( `Input` )->a( n = `value` v = client->_bind( mv_customer ) )->a( n = `placeholder` v = `Customer name` ).
+    node->tag( `TextArea` )->a( n = `value` v = client->_bind( mv_note ) )->a( n = `width` v = `100%` )->a( n = `placeholder` v = `Paste a text block for the conditional note` ).
+    node->tag( n = `FileUploader` ns = `z2ui5`
+        )->a( n = `value` v = client->_bind( mv_upload )
+        )->a( n = `path` v = client->_bind( mv_filename )
+        )->a( n = `buttonText` v = `Delivery logo`
+        )->a( n = `buttonOnly` v = `true`
+        )->a( n = `fileType` v = `png,jpg,jpeg`
+        )->a( n = `checkDirectUpload` v = `true`
+        )->a( n = `upload` v = client->_event( `PICTURE` ) ).
     client->view_display( view->stringify( ) ).
   ENDMETHOD.
 ENDCLASS.

@@ -26,5 +26,10 @@ CLASS ltcl_app IMPLEMENTATION.
     app->refresh( ).
     cl_abap_unit_assert=>assert_initial( app->document ).
     cl_abap_unit_assert=>assert_equals( act = app->mv_type exp = `Error` ).
+    app->mv_delivery = abap_true.
+    app->mv_customer = `Studio customer`.
+    app->mv_type = `Success`.
+    app->refresh( ).
+    cl_abap_unit_assert=>assert_char_cp( act = app->mv_preview exp = `*Studio customer*` ).
   ENDMETHOD.
 ENDCLASS.
