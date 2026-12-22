@@ -3,6 +3,7 @@ CLASS z2ui5_cl_docx_editor DEFINITION PUBLIC FINAL CREATE PUBLIC.
     INTERFACES z2ui5_if_app.
     DATA mv_delivery TYPE abap_bool.
     DATA mv_note TYPE string.
+    DATA mv_rows TYPE string.
     DATA mv_customer TYPE string.
     DATA mv_status TYPE string.
     DATA mv_type TYPE string.
@@ -37,6 +38,8 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
     TRY.
         IF client->check_on_init( ) OR event = `EXAMPLE`.
           CLEAR: mv_delivery, logo.
+          mv_customer = `Example AG`.
+          mv_rows = |P100;Paper;2 boxes;100.00\nP200;Ink;1 unit;50.00|.
           example( ).
         ENDIF.
         IF event = `DELIVERY`.
@@ -57,7 +60,7 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
           IF strlen( mv_upload ) > 14000000.
             RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Choose a file smaller than 10 MB.`.
           ENDIF.
-          CLEAR: mt_fields, logo.
+          CLEAR: mt_fields, logo, mv_delivery.
           template = z2ui5_cl_utk_util_context=>conv_get_xstring_by_data_uri( mv_upload ).
         ENDIF.
         mv_type = `Success`.
@@ -122,6 +125,55 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
     mt_fields = fields.
     mv_markers = concat_lines_of( table = markers sep = |\n| ).
     CLEAR mv_code.
+    IF line_exists( fields[ name = `COMPANY` ] ) AND line_exists( tags[ name = `T_ITEMS` ] ).
+      TYPES: BEGIN OF ty_item,
+               position TYPE string,
+               number TYPE string,
+               name TYPE string,
+               quantity TYPE string,
+               amount TYPE p LENGTH 12 DECIMALS 2,
+               currency TYPE c LENGTH 5,
+             END OF ty_item,
+             BEGIN OF ty_order,
+               name TYPE string,
+               street TYPE string,
+               city TYPE string,
+               sender TYPE string,
+               company TYPE string,
+               date TYPE d,
+               number TYPE string,
+               currency TYPE c LENGTH 5,
+               total TYPE p LENGTH 12 DECIMALS 2,
+               note TYPE string,
+               t_items TYPE STANDARD TABLE OF ty_item WITH EMPTY KEY,
+             END OF ty_order.
+      DATA(order) = VALUE ty_order( name = mv_customer street = `Example Street 1` city = `10115 Berlin`
+        sender = `ACME GmbH, Example Street 2` company = `ACME GmbH` date = `20261222` number = `4711` currency = `EUR` note = mv_note ).
+      DATA rows TYPE string_table.
+      DATA parts TYPE string_table.
+      SPLIT mv_rows AT |\n| INTO TABLE rows.
+      IF rows IS INITIAL OR lines( rows ) > 100.
+        RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Enter 1 to 100 order items.`.
+      ENDIF.
+      LOOP AT rows INTO DATA(line).
+        DATA(idx) = sy-tabix.
+        SPLIT line AT `;` INTO TABLE parts.
+        IF lines( parts ) <> 4 OR parts[ 4 ] IS INITIAL.
+          RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Use material;name;quantity;amount per row.`.
+        ENDIF.
+        DATA(item) = VALUE ty_item( position = |{ idx }| number = parts[ 1 ] name = parts[ 2 ] quantity = parts[ 3 ] amount = parts[ 4 ] currency = order-currency ).
+        INSERT item INTO TABLE order-t_items.
+        order-total = order-total + item-amount.
+      ENDLOOP.
+      CLEAR mt_fields.
+      document = zabapdoc_cl_adoc_docx=>fill_strict( template = template data = order ).
+      mv_preview = zabapdoc_cl_adoc_docx=>read( document )->text( ).
+      mv_status = |Business template / { lines( rows ) } items / { order-total } EUR / sample address and number|.
+      mv_code = `TYPES: BEGIN OF ty_item, position TYPE string, number TYPE string, name TYPE string, quantity TYPE string, amount TYPE p LENGTH 12 DECIMALS 2, currency TYPE c LENGTH 5, END OF ty_item,`
+             && |\n| && `BEGIN OF ty_order, name TYPE string, street TYPE string, city TYPE string, sender TYPE string, company TYPE string, date TYPE d, number TYPE string,`
+             && |\n| && `currency TYPE c LENGTH 5, total TYPE p LENGTH 12 DECIMALS 2, note TYPE string, t_items TYPE STANDARD TABLE OF ty_item WITH EMPTY KEY, END OF ty_order.`.
+      RETURN.
+    ENDIF.
     IF mv_delivery = abap_true.
       TYPES BEGIN OF ty_delivery.
       INCLUDE TYPE zabapdoc_cl_adoc_docx_demo=>ty_s_delivery.
@@ -304,6 +356,9 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
         )->a( n = `editable` v = `false` ).
 
     node = body->ele( `Panel` )->a( n = `headerText` v = `Delivery template with repeating items and optional note` ).
+    node->tag( `Link` )->a( n = `text` v = `Quotation, order confirmation and pro forma templates` )->a( n = `href` v = `https://github.com/abap-documents/templates/tree/main/word` )->a( n = `target` v = `_blank` ).
+    node->tag( `Text` )->a( n = `text` v = `Business templates use sample addresses and EUR. Enter material, name, quantity and amount separated by semicolons.` ).
+    node->tag( `TextArea` )->a( n = `value` v = client->_bind( mv_rows ) )->a( n = `width` v = `100%` ).
     node->tag( `CheckBox` )->a( n = `text` v = `Use delivery data for this template` )->a( n = `selected` v = client->_bind( mv_delivery ) ).
     node->tag( `Input` )->a( n = `value` v = client->_bind( mv_customer ) )->a( n = `placeholder` v = `Customer name` ).
     node->tag( `TextArea` )->a( n = `value` v = client->_bind( mv_note ) )->a( n = `width` v = `100%` )->a( n = `placeholder` v = `Paste a text block for the conditional note` ).

@@ -4,6 +4,7 @@ CLASS z2ui5_cl_docx_editor DEFINITION LOCAL FRIENDS ltcl_app.
 CLASS ltcl_app DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
     METHODS example FOR TESTING.
+    METHODS quotation FOR TESTING.
     METHODS reject_complex FOR TESTING.
 ENDCLASS.
 
@@ -19,6 +20,18 @@ CLASS ltcl_app IMPLEMENTATION.
     app->mt_fields[ name = `CUSTOMER` ]-value = `A & B`.
     app->refresh( ).
     cl_abap_unit_assert=>assert_char_cp( act = app->mv_preview exp = `*A & B*` ).
+  ENDMETHOD.
+  METHOD quotation.
+    DATA(app) = NEW z2ui5_cl_docx_editor( ).
+    DATA(doc) = zabapdoc_cl_adoc_docx=>create( ).
+    doc->paragraph( `{COMPANY}` ).
+    doc->paragraph( `{#T_ITEMS}` ).
+    doc->paragraph( `{NAME}` ).
+    doc->paragraph( `{/T_ITEMS}` ).
+    app->template = doc->render( ).
+    app->mv_rows = `10;Blue paper;1 box;5.00`.
+    app->refresh( ).
+    cl_abap_unit_assert=>assert_char_cp( act = app->mv_preview exp = `*Blue paper*` ).
   ENDMETHOD.
   METHOD reject_complex.
     DATA(app) = NEW z2ui5_cl_docx_editor( ).
