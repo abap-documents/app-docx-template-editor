@@ -26,7 +26,7 @@ own package. The links point to the revisions used for verification.
 
 - [abap2UI5](https://github.com/abap2UI5/abap2UI5/tree/24a7703b76542c03cdf1b88826843f39f2b34adf)
 - [ui-toolkit](https://github.com/abap2UI5-addons/ui-toolkit/tree/c5ce28796af47fb71d4bfbec6ece95b40ee49ef9)
-- [abap-docx](https://github.com/abap-documents/abap-docx/tree/3aae39b6b9fbde52b5ffceb0ce6dedfe6195c9ff)
+- [abap-docx](https://github.com/abap-documents/abap-docx/tree/0a147f95bb7c4468ca35c6973e1c6a4fc3d31950)
 
 Open `?app_start=z2ui5_cl_docx_editor` on your abap2UI5 endpoint.
 Choose **Example** to replace the current work with the sample. Edits live
@@ -74,3 +74,9 @@ Open a [business template](https://github.com/abap-documents/templates/tree/main
 Open this editor from a [Studio project](https://abap-documents.github.io/app-document-studio/projects.html) on the same origin. The editor consumes the transfer once in the same tab. Use synthetic data only. Return to Studio to change the source project.
 
 Use neutral placeholder images. Replaced source images stay in the Word archive. The example city and date remain fixed in business template mode.
+
+## 0.3.0
+
+Return processed editor fields to the originating Studio project.
+
+Use Preview or another editor action before choosing Return snapshot to Studio. The browser sends the latest processed field values back to the same tab, not an uploaded file. Save a project revision there. The standalone editor never creates a return transfer.
