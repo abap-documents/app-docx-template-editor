@@ -33,6 +33,10 @@ try {
   })), "z2ui5_cl_docx_editor");
   await page.goto(url, {waitUntil: "domcontentloaded"});
   await page.getByText("Return snapshot to Studio", {exact:true}).waitFor({timeout:90000});
+  await page.getByText('Tools · Alt+M',{exact:true}).waitFor();
+  await page.keyboard.press('Alt+m');
+  await page.locator('details[open] nav a[href="/app-branding-editor/"]').waitFor();
+  await page.keyboard.press('Alt+m');
   assert.deepEqual(failures, []);
   console.log(url, file.suggestedFilename(), content.length, "bytes");
 } catch (error) {
