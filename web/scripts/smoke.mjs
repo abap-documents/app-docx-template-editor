@@ -37,6 +37,14 @@ try {
   await page.keyboard.press('Alt+m');
   await page.locator('details[open] nav a[href="/app-branding-editor/"]').waitFor();
   await page.keyboard.press('Alt+m');
+  // On a Mac the Option key turns M into the character µ: the menu opens all the same.
+  const option = key => page.evaluate(key => document.dispatchEvent(
+    new KeyboardEvent("keydown", {altKey: true, key, bubbles: true, cancelable: true})), key);
+  assert.equal(await page.locator("details[open] nav").count(), 0);
+  await option("µ");
+  await page.locator('details[open] nav a[href="/app-branding-editor/"]').waitFor({timeout: 5000});
+  await option("µ");
+  assert.equal(await page.locator("details[open] nav").count(), 0);
   assert.deepEqual(failures, []);
   console.log(url, file.suggestedFilename(), content.length, "bytes");
 } catch (error) {
