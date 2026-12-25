@@ -4,6 +4,8 @@
 
 English only. The tools menu has no language button and no German texts. Its HTML link opens the email frame of the Text Block Editor.
 
+The tools menu also opens with the Option key of a Mac: Option+M, Z and Y arrive there as µ, Ω and ¥, and the menu, undo and redo did not answer. The tools package is taken at the commit with that change; there `adoc-app-deps` also stops when `package.json` and `web/package.json` name it at different commits, and the unit tests no longer run the copy of `src` a page build left in `.deps`.
+
 ## 0.5.0
 
 Add an explicit return option for the most recently rendered document.docx in a Studio session. Use Preview first. The ordinary snapshot stays available without the file.
