@@ -377,27 +377,33 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
         )->a( n = `value` v = `{VALUE}` ).
     left->tag( `Label`
         )->a( n = `text` v = `Detected placeholders`
+        )->a( n = `labelFor` v = `markers`
         )->a( n = `width` v = `100%`
         )->a( n = `class` v = `sapUiSmallMarginTop` ).
     left->tag( `TextArea`
+        )->a( n = `id` v = `markers`
         )->a( n = `value` v = client->_bind( mv_markers )
         )->a( n = `width` v = `100%`
         )->a( n = `rows` v = `5`
         )->a( n = `editable` v = `false` ).
     right->tag( `Label`
         )->a( n = `text` v = `Filled preview`
+        )->a( n = `labelFor` v = `preview`
         )->a( n = `width` v = `100%`
         )->a( n = `class` v = `sapUiSmallMarginTop` ).
     right->tag( `TextArea`
+        )->a( n = `id` v = `preview`
         )->a( n = `value` v = client->_bind( mv_preview )
         )->a( n = `width` v = `100%`
         )->a( n = `rows` v = `12`
         )->a( n = `editable` v = `false` ).
     right->tag( `Label`
         )->a( n = `text` v = `Original template`
+        )->a( n = `labelFor` v = `original`
         )->a( n = `width` v = `100%`
         )->a( n = `class` v = `sapUiSmallMarginTop` ).
     right->tag( `TextArea`
+        )->a( n = `id` v = `original`
         )->a( n = `value` v = client->_bind( mv_original )
         )->a( n = `width` v = `100%`
         )->a( n = `rows` v = `8`
@@ -406,7 +412,8 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
     node = body->ele( `Panel` )->a( n = `headerText` v = `Delivery template with repeating items and optional note` ).
     node->tag( `Link` )->a( n = `text` v = `Quotation, order confirmation and pro forma templates` )->a( n = `href` v = `https://github.com/abap-documents/templates/tree/main/word` )->a( n = `target` v = `_blank` ).
     node->tag( `Text` )->a( n = `text` v = `Business templates use a sample city, a sample date and EUR. Enter material, name, quantity and amount separated by semicolons.` ).
-    node->tag( `TextArea` )->a( n = `value` v = client->_bind( mv_rows ) )->a( n = `width` v = `100%` ).
+    node->tag( `Label` )->a( n = `text` v = `Order items` )->a( n = `labelFor` v = `rows` )->a( n = `width` v = `100%` )->a( n = `class` v = `sapUiSmallMarginTop` ).
+    node->tag( `TextArea` )->a( n = `id` v = `rows` )->a( n = `value` v = client->_bind( mv_rows ) )->a( n = `width` v = `100%` ).
     node->tag( `CheckBox` )->a( n = `text` v = `Use delivery data for this template` )->a( n = `selected` v = client->_bind( mv_delivery ) ).
     node->tag( `Input` )->a( n = `value` v = client->_bind( mv_number ) )->a( n = `placeholder` v = `Order number` ).
     node->tag( `Input` )->a( n = `value` v = client->_bind( mv_company ) )->a( n = `placeholder` v = `Company for business templates` ).
