@@ -14,7 +14,7 @@ CLASS z2ui5_cl_docx_editor DEFINITION PUBLIC FINAL CREATE PUBLIC.
              name TYPE string,
              value TYPE string,
            END OF ty_field.
-    DATA mt_fields TYPE STANDARD TABLE OF ty_field WITH EMPTY KEY.
+    DATA mt_fields TYPE STANDARD TABLE OF ty_field WITH DEFAULT KEY.
     DATA mv_preview TYPE string.
     DATA mv_original TYPE string.
     DATA mv_markers TYPE string.
@@ -37,10 +37,12 @@ ENDCLASS.
 CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
   METHOD z2ui5_if_app~main.
     me->client = client.
-    DATA(event) = client->get_event( ).
-    DATA(with_delivery) = mv_delivery.
+    DATA event TYPE string.
+    event = client->get_event( ).
+    DATA with_delivery LIKE mv_delivery.
+    with_delivery = mv_delivery.
     TRY.
-        IF client->check_on_init( ) OR event = `EXAMPLE`.
+        IF client->check_on_init( ) IS NOT INITIAL OR event = `EXAMPLE`.
           CLEAR: mv_delivery, logo.
           mv_number = `4711`.
           mv_company = `ACME GmbH`.
@@ -86,7 +88,8 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
                       mime = `application/vnd.openxmlformats-officedocument.wordprocessingml.document` filename = `filled.docx` ).
           ENDIF.
         ENDIF.
-      CATCH cx_root INTO DATA(error).
+        DATA error TYPE REF TO cx_root.
+      CATCH cx_root INTO error.
         mv_type = `Error`.
         mv_status = error->get_text( ).
         IF event = `PICTURE`.
@@ -101,43 +104,94 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD example.
-    DATA(doc) = zabapdoc_cl_adoc_docx=>create( ).
+    DATA doc TYPE REF TO zabapdoc_cl_adoc_docx_doc.
+    doc = zabapdoc_cl_adoc_docx=>create( ).
     doc->heading( `Order {ORDER_ID}` ).
     doc->paragraph( `Dear {CUSTOMER},` ).
     doc->paragraph( `Your order {ORDER_ID} is ready for collection at {LOCATION}.` ).
     template = doc->render( ).
-    mt_fields = VALUE #( ( name = `CUSTOMER` value = `Alex Miller` )
-                         ( name = `ORDER_ID` value = `4711` )
-                         ( name = `LOCATION` value = `Dock 4` ) ).
+    DATA temp5 LIKE mt_fields.
+    CLEAR temp5.
+    DATA temp6 LIKE LINE OF temp5.
+    temp6-name = `CUSTOMER`.
+    temp6-value = `Alex Miller`.
+    INSERT temp6 INTO TABLE temp5.
+    temp6-name = `ORDER_ID`.
+    temp6-value = `4711`.
+    INSERT temp6 INTO TABLE temp5.
+    temp6-name = `LOCATION`.
+    temp6-value = `Dock 4`.
+    INSERT temp6 INTO TABLE temp5.
+    mt_fields = temp5.
   ENDMETHOD.
 
   METHOD refresh.
     DATA names TYPE string_table.
-    DATA fields TYPE STANDARD TABLE OF ty_field WITH EMPTY KEY.
+    DATA fields TYPE STANDARD TABLE OF ty_field WITH DEFAULT KEY.
     DATA markers TYPE string_table.
     DATA unsupported TYPE abap_bool.
     FIELD-SYMBOLS <rows> TYPE STANDARD TABLE.
     CLEAR: document, mv_preview, mv_original, mv_markers.
-    DATA(reader) = zabapdoc_cl_adoc_docx=>read( template ).
+    DATA reader TYPE REF TO zabapdoc_cl_adoc_docx_reader.
+    reader = zabapdoc_cl_adoc_docx=>read( template ).
     mv_original = reader->text( ).
-    DATA(tags) = reader->placeholders( ).
-    LOOP AT tags INTO DATA(tag).
-      DATA(key) = to_upper( tag-name ).
-      INSERT |{ tag-name }  { tag-kind }  { tag-format }| INTO TABLE markers.
+    DATA tags TYPE zabapdoc_cl_adoc_docx_reader=>ty_t_placeholder.
+    tags = reader->placeholders( ).
+    DATA tag LIKE LINE OF tags.
+    LOOP AT tags INTO tag.
+      DATA key TYPE string.
+      key = to_upper( tag-name ).
+      DATA temp7 LIKE LINE OF markers.
+      temp7 = |{ tag-name }  { tag-kind }  { tag-format }|.
+      INSERT temp7 INTO TABLE markers.
       IF tag-kind <> `value` OR tag-table IS NOT INITIAL OR tag-format IS NOT INITIAL OR key IS INITIAL
          OR strlen( key ) > 30 OR key CN `ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789` OR key(1) CO `0123456789`.
         unsupported = abap_true.
         CONTINUE.
       ENDIF.
-      IF NOT line_exists( fields[ name = key ] ).
+      DATA temp8 LIKE sy-subrc.
+      DATA temp9 LIKE sy-tabix.
+      temp9 = sy-tabix.
+      READ TABLE fields WITH KEY name = key TRANSPORTING NO FIELDS.
+      temp8 = sy-subrc.
+      sy-tabix = temp9.
+      IF NOT temp8 = 0.
         INSERT key INTO TABLE names.
-        INSERT VALUE #( name = key value = VALUE #( mt_fields[ name = key ]-value OPTIONAL ) ) INTO TABLE fields.
+        DATA temp10 TYPE z2ui5_cl_docx_editor=>ty_field.
+        CLEAR temp10.
+        temp10-name = key.
+        DATA temp1 TYPE z2ui5_cl_docx_editor=>ty_field-value.
+        CLEAR temp1.
+        DATA temp2 TYPE z2ui5_cl_docx_editor=>ty_field.
+        READ TABLE mt_fields INTO temp2 WITH KEY name = key.
+        IF sy-subrc = 0.
+          temp1 = temp2-value.
+        ENDIF.
+        temp10-value = temp1.
+        INSERT temp10 INTO TABLE fields.
       ENDIF.
     ENDLOOP.
     mt_fields = fields.
     mv_markers = concat_lines_of( table = markers sep = |\n| ).
     CLEAR mv_code.
-    IF line_exists( fields[ name = `COMPANY` ] ) AND line_exists( tags[ name = `T_ITEMS` ] ).
+    DATA temp11 LIKE sy-subrc.
+    DATA temp12 LIKE sy-tabix.
+    temp12 = sy-tabix.
+    READ TABLE fields WITH KEY name = `COMPANY` TRANSPORTING NO FIELDS.
+    temp11 = sy-subrc.
+    sy-tabix = temp12.
+    DATA temp3 LIKE sy-subrc.
+    DATA temp4 LIKE sy-subrc.
+    DATA temp5 LIKE sy-tabix.
+    IF temp11 = 0.
+      temp4 = sy-subrc.
+      temp5 = sy-tabix.
+      READ TABLE tags WITH KEY name = `T_ITEMS` TRANSPORTING NO FIELDS.
+      temp3 = sy-subrc.
+      sy-subrc = temp4.
+      sy-tabix = temp5.
+    ENDIF.
+    IF temp11 = 0 AND temp3 = 0.
       TYPES: BEGIN OF ty_item,
                position TYPE string,
                number TYPE string,
@@ -157,23 +211,87 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
                currency TYPE c LENGTH 5,
                total TYPE p LENGTH 12 DECIMALS 2,
                note TYPE string,
-               t_items TYPE STANDARD TABLE OF ty_item WITH EMPTY KEY,
+               t_items TYPE STANDARD TABLE OF ty_item WITH DEFAULT KEY,
              END OF ty_order.
-      DATA(order) = VALUE ty_order( name = mv_customer street = mv_address city = `10115 Berlin`
-        sender = mv_company company = mv_company date = `20261222` number = mv_number currency = `EUR` note = mv_note ).
+      DATA temp13 TYPE ty_order.
+      CLEAR temp13.
+      temp13-name = mv_customer.
+      temp13-street = mv_address.
+      temp13-city = `10115 Berlin`.
+      temp13-sender = mv_company.
+      temp13-company = mv_company.
+      temp13-date = `20261222`.
+      temp13-number = mv_number.
+      temp13-currency = `EUR`.
+      temp13-note = mv_note.
+      DATA order LIKE temp13.
+      order = temp13.
       DATA rows TYPE string_table.
       DATA parts TYPE string_table.
       SPLIT mv_rows AT |\n| INTO TABLE rows.
       IF rows IS INITIAL OR lines( rows ) > 100.
         RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Enter 1 to 100 order items.`.
       ENDIF.
-      LOOP AT rows INTO DATA(line).
-        DATA(idx) = sy-tabix.
+      DATA line LIKE LINE OF rows.
+      LOOP AT rows INTO line.
+        DATA idx LIKE sy-tabix.
+        idx = sy-tabix.
         SPLIT line AT `;` INTO TABLE parts.
-        IF lines( parts ) <> 4 OR parts[ 4 ] IS INITIAL.
+        FIELD-SYMBOLS <temp14> LIKE LINE OF parts.
+        DATA temp15 LIKE sy-tabix.
+        IF NOT ( lines( parts ) <> 4 ).
+          temp15 = sy-tabix.
+          READ TABLE parts INDEX 4 ASSIGNING <temp14>.
+          sy-tabix = temp15.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+        ENDIF.
+        IF lines( parts ) <> 4 OR <temp14> IS INITIAL.
           RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Use material;name;quantity;amount per row.`.
         ENDIF.
-        DATA(item) = VALUE ty_item( position = |{ idx }| number = parts[ 1 ] name = parts[ 2 ] quantity = parts[ 3 ] amount = parts[ 4 ] currency = order-currency ).
+        DATA temp16 TYPE ty_item.
+        CLEAR temp16.
+        temp16-position = |{ idx }|.
+        FIELD-SYMBOLS <temp6> LIKE LINE OF parts.
+        DATA temp14 LIKE sy-tabix.
+        temp14 = sy-tabix.
+        READ TABLE parts INDEX 1 ASSIGNING <temp6>.
+        sy-tabix = temp14.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        temp16-number = <temp6>.
+        FIELD-SYMBOLS <temp15> LIKE LINE OF parts.
+        DATA temp18 LIKE sy-tabix.
+        temp18 = sy-tabix.
+        READ TABLE parts INDEX 2 ASSIGNING <temp15>.
+        sy-tabix = temp18.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        temp16-name = <temp15>.
+        FIELD-SYMBOLS <temp19> LIKE LINE OF parts.
+        DATA temp20 LIKE sy-tabix.
+        temp20 = sy-tabix.
+        READ TABLE parts INDEX 3 ASSIGNING <temp19>.
+        sy-tabix = temp20.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        temp16-quantity = <temp19>.
+        FIELD-SYMBOLS <temp21> LIKE LINE OF parts.
+        DATA temp22 LIKE sy-tabix.
+        temp22 = sy-tabix.
+        READ TABLE parts INDEX 4 ASSIGNING <temp21>.
+        sy-tabix = temp22.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        temp16-amount = <temp21>.
+        temp16-currency = order-currency.
+        DATA item LIKE temp16.
+        item = temp16.
         INSERT item INTO TABLE order-t_items.
         order-total = order-total + item-amount.
       ENDLOOP.
@@ -191,7 +309,11 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
       INCLUDE TYPE zabapdoc_cl_adoc_docx_demo=>ty_s_delivery.
       TYPES logo TYPE xstring.
       TYPES END OF ty_delivery.
-      DATA(delivery) = CORRESPONDING ty_delivery( zabapdoc_cl_adoc_docx_demo=>data( ) ).
+      DATA temp17 TYPE ty_delivery.
+      CLEAR temp17.
+      MOVE-CORRESPONDING zabapdoc_cl_adoc_docx_demo=>data( ) TO temp17.
+      DATA delivery LIKE temp17.
+      delivery = temp17.
       delivery-customer-name = mv_customer.
       delivery-number = mv_number.
       delivery-note = mv_note.
@@ -210,22 +332,29 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
       RETURN.
     ENDIF.
     mv_code = `TYPES BEGIN OF ty_fields.`.
-    LOOP AT names INTO DATA(component).
+    DATA component LIKE LINE OF names.
+    LOOP AT names INTO component.
       mv_code = mv_code && |\nTYPES { component } TYPE string.|.
     ENDLOOP.
     mv_code = mv_code && |\nTYPES END OF ty_fields.|.
-    DATA(buffer) = z2ui5_cl_utk_util_context=>rtti_create_tab_by_names( names ).
+    DATA buffer TYPE REF TO data.
+    buffer = z2ui5_cl_utk_util_context=>rtti_create_tab_by_names( names ).
     ASSIGN buffer->* TO <rows>.
-    APPEND INITIAL LINE TO <rows> ASSIGNING FIELD-SYMBOL(<row>).
-    DATA(empty) = 0.
-    LOOP AT fields INTO DATA(field).
-      ASSIGN COMPONENT field-name OF STRUCTURE <row> TO FIELD-SYMBOL(<value>).
+    FIELD-SYMBOLS <row> TYPE any.
+    APPEND INITIAL LINE TO <rows> ASSIGNING <row>.
+    DATA empty TYPE i.
+    empty = 0.
+    DATA field LIKE LINE OF fields.
+    LOOP AT fields INTO field.
+      FIELD-SYMBOLS <value> TYPE any.
+      ASSIGN COMPONENT field-name OF STRUCTURE <row> TO <value>.
       <value> = field-value.
       IF field-value IS INITIAL.
         empty = empty + 1.
       ENDIF.
     ENDLOOP.
-    DATA(filled) = zabapdoc_cl_adoc_docx=>fill_with_log( template = template data = <row> ).
+    DATA filled TYPE REF TO zabapdoc_cl_adoc_docx_tpl.
+    filled = zabapdoc_cl_adoc_docx=>fill_with_log( template = template data = <row> ).
     IF filled->missing( ) IS NOT INITIAL.
       mv_type = `Error`.
       mv_status = `Unresolved fields: ` && concat_lines_of( table = filled->missing( ) sep = `, ` ).
@@ -242,9 +371,14 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD download.
-    DATA(uri) = |data:{ mime };base64,{ z2ui5_cl_utk_util_context=>conv_encode_x_base64( content ) }|.
+    DATA uri TYPE string.
+    uri = |data:{ mime };base64,{ z2ui5_cl_utk_util_context=>conv_encode_x_base64( content ) }|.
+    DATA temp18 TYPE string_table.
+    CLEAR temp18.
+    INSERT uri INTO TABLE temp18.
+    INSERT filename INTO TABLE temp18.
     client->follow_up_action( val = z2ui5_if_client=>cs_event-download_b64_file
-                              t_arg = VALUE string_table( ( uri ) ( filename ) ) ).
+                              t_arg = temp18 ).
   ENDMETHOD.
 
   METHOD view_display.
