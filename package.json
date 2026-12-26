@@ -1,7 +1,7 @@
 {
   "name": "app-docx-template-editor",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.5.1",
   "description": "Word Template Editor",
   "scripts": {
     "prepare:deps": "adoc-app-deps",
