@@ -11,7 +11,7 @@ CLASS z2ui5_cl_docx_editor DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mv_status TYPE string.
     DATA mv_type TYPE string.
     TYPES: BEGIN OF ty_field,
-             name TYPE string,
+             name  TYPE string,
              value TYPE string,
            END OF ty_field.
     DATA mt_fields TYPE STANDARD TABLE OF ty_field WITH EMPTY KEY.
@@ -22,15 +22,54 @@ CLASS z2ui5_cl_docx_editor DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mv_filename TYPE string.
 
   PROTECTED SECTION.
+    TYPES: BEGIN OF ty_item,
+             position TYPE string,
+             number   TYPE string,
+             name     TYPE string,
+             quantity TYPE string,
+             amount   TYPE p LENGTH 12 DECIMALS 2,
+             currency TYPE c LENGTH 5,
+           END OF ty_item,
+           BEGIN OF ty_order,
+             name     TYPE string,
+             street   TYPE string,
+             city     TYPE string,
+             sender   TYPE string,
+             company  TYPE string,
+             date     TYPE d,
+             number   TYPE string,
+             currency TYPE c LENGTH 5,
+             total    TYPE p LENGTH 12 DECIMALS 2,
+             note     TYPE string,
+             t_items  TYPE STANDARD TABLE OF ty_item WITH EMPTY KEY,
+           END OF ty_order.
+    TYPES BEGIN OF ty_delivery.
+    INCLUDE TYPE zabapdoc_cl_adoc_docx_demo=>ty_s_delivery.
+    TYPES logo TYPE xstring.
+    TYPES END OF ty_delivery.
+
     DATA client TYPE REF TO z2ui5_if_client.
     DATA mv_code TYPE string.
     DATA logo TYPE xstring.
     DATA template TYPE xstring.
     DATA document TYPE xstring.
     METHODS example.
+    "! Takes an uploaded file as the template; the current one stays when the file is refused.
+    METHODS open_template IMPORTING content TYPE xstring.
+    "! Reads the template again and fills it with the current input.
     METHODS refresh.
+    "! Fills a template with COMPANY and T_ITEMS from the item rows.
+    METHODS fill_order.
+    "! Fills the template with the sample delivery and the values typed for it.
+    METHODS fill_delivery.
+    "! Fills the plain text fields of mt_fields.
+    METHODS fill_fields.
     METHODS view_display.
-    METHODS download IMPORTING content TYPE xstring mime TYPE string filename TYPE string.
+    METHODS download
+      IMPORTING
+        content  TYPE xstring
+        mime     TYPE string
+        filename TYPE string.
 
 ENDCLASS.
 
@@ -41,7 +80,7 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
     DATA(with_delivery) = mv_delivery.
     TRY.
         IF client->check_on_init( ) OR event = `EXAMPLE`.
-          CLEAR: mv_delivery, logo.
+          CLEAR: mv_delivery, mv_note, logo.
           mv_number = `4711`.
           mv_company = `ACME GmbH`.
           mv_address = `Example Street 1`.
@@ -57,8 +96,8 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
           CLEAR: mt_fields, logo.
         ENDIF.
         IF event = `PICTURE`.
-          IF strlen( mv_upload ) > 4000000.
-            RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Choose a logo under 2 MB.`.
+          IF strlen( mv_upload ) > 2800000.
+            RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Choose a logo smaller than 2 MB.`.
           ENDIF.
           logo = z2ui5_cl_utk_util_context=>conv_get_xstring_by_data_uri( mv_upload ).
           mv_delivery = abap_true.
@@ -67,23 +106,26 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
           IF strlen( mv_upload ) > 14000000.
             RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Choose a file smaller than 10 MB.`.
           ENDIF.
-          CLEAR: mt_fields, logo, mv_delivery.
-          template = z2ui5_cl_utk_util_context=>conv_get_xstring_by_data_uri( mv_upload ).
+          open_template( z2ui5_cl_utk_util_context=>conv_get_xstring_by_data_uri( mv_upload ) ).
         ENDIF.
         mv_type = `Success`.
         " Downloads always use the current input, even without a prior preview.
         refresh( ).
         IF mv_type <> `Error`.
           IF event = `CODE`.
-            download( content = z2ui5_cl_utk_util_context=>conv_get_xstring_by_string( mv_code ) mime = `text/plain` filename = `fields.abap` ).
+            download( content  = z2ui5_cl_utk_util_context=>conv_get_xstring_by_string( mv_code )
+                      mime     = `text/plain`
+                      filename = `fields.abap` ).
           ENDIF.
           IF event = `TEMPLATE`.
-            download( content = template
-                      mime = `application/vnd.openxmlformats-officedocument.wordprocessingml.document` filename = `template.docx` ).
+            download( content  = template
+                      mime     = `application/vnd.openxmlformats-officedocument.wordprocessingml.document`
+                      filename = `template.docx` ).
           ENDIF.
           IF event = `DOCX` AND mv_type = `Success`.
-            download( content = document
-                      mime = `application/vnd.openxmlformats-officedocument.wordprocessingml.document` filename = `filled.docx` ).
+            download( content  = document
+                      mime     = `application/vnd.openxmlformats-officedocument.wordprocessingml.document`
+                      filename = `filled.docx` ).
           ENDIF.
         ENDIF.
       CATCH cx_root INTO DATA(error).
@@ -111,167 +153,159 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
                          ( name = `LOCATION` value = `Dock 4` ) ).
   ENDMETHOD.
 
+  METHOD open_template.
+    " raises for a file that is no Word document, before anything is replaced
+    zabapdoc_cl_adoc_docx=>read( content ).
+    CLEAR: mt_fields, logo, mv_delivery.
+    template = content.
+  ENDMETHOD.
+
   METHOD refresh.
-    DATA names TYPE string_table.
-    DATA fields TYPE STANDARD TABLE OF ty_field WITH EMPTY KEY.
+    DATA fields LIKE mt_fields.
     DATA markers TYPE string_table.
-    DATA unsupported TYPE abap_bool.
-    FIELD-SYMBOLS <rows> TYPE STANDARD TABLE.
-    CLEAR: document, mv_preview, mv_original, mv_markers.
+    CLEAR: document, mv_preview, mv_original, mv_markers, mv_code.
+    DATA(unsupported) = abap_false.
+    DATA(has_items) = abap_false.
     DATA(reader) = zabapdoc_cl_adoc_docx=>read( template ).
     mv_original = reader->text( ).
-    DATA(tags) = reader->placeholders( ).
-    LOOP AT tags INTO DATA(tag).
+    LOOP AT reader->placeholders( ) INTO DATA(tag).
       DATA(key) = to_upper( tag-name ).
       INSERT |{ tag-name }  { tag-kind }  { tag-format }| INTO TABLE markers.
+      IF key = `T_ITEMS`.
+        has_items = abap_true.
+      ENDIF.
       IF tag-kind <> `value` OR tag-table IS NOT INITIAL OR tag-format IS NOT INITIAL OR key IS INITIAL
-         OR strlen( key ) > 30 OR key CN `ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789` OR key(1) CO `0123456789`.
+          OR strlen( key ) > 30 OR key CN `ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789` OR key(1) CO `0123456789`.
         unsupported = abap_true.
         CONTINUE.
       ENDIF.
       IF NOT line_exists( fields[ name = key ] ).
-        INSERT key INTO TABLE names.
         INSERT VALUE #( name = key value = VALUE #( mt_fields[ name = key ]-value OPTIONAL ) ) INTO TABLE fields.
       ENDIF.
     ENDLOOP.
     mt_fields = fields.
-    mv_markers = concat_lines_of( table = markers sep = |\n| ).
-    CLEAR mv_code.
-    IF line_exists( fields[ name = `COMPANY` ] ) AND line_exists( tags[ name = `T_ITEMS` ] ).
-      TYPES: BEGIN OF ty_item,
-               position TYPE string,
-               number TYPE string,
-               name TYPE string,
-               quantity TYPE string,
-               amount TYPE p LENGTH 12 DECIMALS 2,
-               currency TYPE c LENGTH 5,
-             END OF ty_item,
-             BEGIN OF ty_order,
-               name TYPE string,
-               street TYPE string,
-               city TYPE string,
-               sender TYPE string,
-               company TYPE string,
-               date TYPE d,
-               number TYPE string,
-               currency TYPE c LENGTH 5,
-               total TYPE p LENGTH 12 DECIMALS 2,
-               note TYPE string,
-               t_items TYPE STANDARD TABLE OF ty_item WITH EMPTY KEY,
-             END OF ty_order.
-      DATA(order) = VALUE ty_order( name = mv_customer street = mv_address city = `10115 Berlin`
-        sender = mv_company company = mv_company date = `20261222` number = mv_number currency = `EUR` note = mv_note ).
-      DATA rows TYPE string_table.
-      DATA parts TYPE string_table.
-      SPLIT mv_rows AT |\n| INTO TABLE rows.
-      IF rows IS INITIAL OR lines( rows ) > 100.
-        RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Enter 1 to 100 order items.`.
-      ENDIF.
-      LOOP AT rows INTO DATA(line).
-        DATA(idx) = sy-tabix.
-        SPLIT line AT `;` INTO TABLE parts.
-        IF lines( parts ) <> 4 OR parts[ 4 ] IS INITIAL.
-          RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Use material;name;quantity;amount per row.`.
-        ENDIF.
-        DATA(item) = VALUE ty_item( position = |{ idx }| number = parts[ 1 ] name = parts[ 2 ] quantity = parts[ 3 ] amount = parts[ 4 ] currency = order-currency ).
-        INSERT item INTO TABLE order-t_items.
-        order-total = order-total + item-amount.
-      ENDLOOP.
-      CLEAR mt_fields.
-      document = zabapdoc_cl_adoc_docx=>fill_strict( template = template data = order ).
-      mv_preview = zabapdoc_cl_adoc_docx=>read( document )->text( ).
-      mv_status = |Business template / { lines( rows ) } items / { order-total } EUR / sample address and number|.
-      mv_code = `TYPES: BEGIN OF ty_item, position TYPE string, number TYPE string, name TYPE string, quantity TYPE string, amount TYPE p LENGTH 12 DECIMALS 2, currency TYPE c LENGTH 5, END OF ty_item,`
-             && |\n| && `BEGIN OF ty_order, name TYPE string, street TYPE string, city TYPE string, sender TYPE string, company TYPE string, date TYPE d, number TYPE string,`
-             && |\n| && `currency TYPE c LENGTH 5, total TYPE p LENGTH 12 DECIMALS 2, note TYPE string, t_items TYPE STANDARD TABLE OF ty_item WITH EMPTY KEY, END OF ty_order.`.
-      RETURN.
-    ENDIF.
-    IF mv_delivery = abap_true.
-      TYPES BEGIN OF ty_delivery.
-      INCLUDE TYPE zabapdoc_cl_adoc_docx_demo=>ty_s_delivery.
-      TYPES logo TYPE xstring.
-      TYPES END OF ty_delivery.
-      DATA(delivery) = CORRESPONDING ty_delivery( zabapdoc_cl_adoc_docx_demo=>data( ) ).
-      delivery-customer-name = mv_customer.
-      delivery-number = mv_number.
-      delivery-note = mv_note.
-      delivery-logo = logo.
-      document = zabapdoc_cl_adoc_docx=>fill_strict( template = template data = delivery ).
-      " only now: the values stay when the template does not take delivery data
-      CLEAR mt_fields.
-      mv_preview = zabapdoc_cl_adoc_docx=>read( document )->text( ).
-      mv_status = |Delivery / { lines( delivery-t_items ) } sample items|.
-      mv_code = |TYPES BEGIN OF ty_delivery.\nINCLUDE TYPE zabapdoc_cl_adoc_docx_demo=>ty_s_delivery.\nTYPES logo TYPE xstring.\nTYPES END OF ty_delivery.|.
-      RETURN.
-    ENDIF.
-    IF unsupported = abap_true OR names IS INITIAL OR lines( names ) > 200.
+    mv_markers = concat_lines_of( table = markers
+                                  sep   = |\n| ).
+    IF has_items = abap_true AND line_exists( fields[ name = `COMPANY` ] ).
+      fill_order( ).
+    ELSEIF mv_delivery = abap_true.
+      fill_delivery( ).
+    ELSEIF unsupported = abap_true OR fields IS INITIAL OR lines( fields ) > 200.
       mv_type = `Error`.
       mv_status = `Use 1 to 200 plain text fields like {NAME}. Nested fields, formats, loops, pictures and conditions are inspection only.`.
-      RETURN.
+    ELSE.
+      fill_fields( ).
     ENDIF.
-    mv_code = `TYPES BEGIN OF ty_fields.`.
-    LOOP AT names INTO DATA(component).
-      mv_code = mv_code && |\nTYPES { component } TYPE string.|.
+  ENDMETHOD.
+
+  METHOD fill_order.
+    DATA rows TYPE string_table.
+    DATA parts TYPE string_table.
+    DATA(order) = VALUE ty_order( name = mv_customer street = mv_address city = `10115 Berlin`
+                                  sender = mv_company company = mv_company date = `20261222` number = mv_number currency = `EUR` note = mv_note ).
+    SPLIT mv_rows AT |\n| INTO TABLE rows.
+    IF rows IS INITIAL OR lines( rows ) > 100.
+      RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Enter 1 to 100 order items.`.
+    ENDIF.
+    LOOP AT rows INTO DATA(line).
+      DATA(idx) = sy-tabix.
+      SPLIT line AT `;` INTO TABLE parts.
+      IF lines( parts ) <> 4 OR parts[ 4 ] IS INITIAL.
+        RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = |Row { idx }: use material;name;quantity;amount.|.
+      ENDIF.
+      DATA(item) = VALUE ty_item( position = |{ idx }| number = parts[ 1 ] name = parts[ 2 ] quantity = parts[ 3 ] amount = parts[ 4 ] currency = order-currency ).
+      INSERT item INTO TABLE order-t_items.
+      order-total = order-total + item-amount.
     ENDLOOP.
-    mv_code = mv_code && |\nTYPES END OF ty_fields.|.
-    DATA(buffer) = z2ui5_cl_utk_util_context=>rtti_create_tab_by_names( names ).
-    ASSIGN buffer->* TO <rows>.
-    APPEND INITIAL LINE TO <rows> ASSIGNING FIELD-SYMBOL(<row>).
+    CLEAR mt_fields.
+    document = zabapdoc_cl_adoc_docx=>fill_strict( template = template
+                                                   data     = order ).
+    mv_preview = zabapdoc_cl_adoc_docx=>read( document )->text( ).
+    mv_status = |Business template / { lines( rows ) } items / { order-total } EUR / sample city and date|.
+    mv_code = concat_lines_of(
+      table = VALUE string_table(
+        ( `TYPES: BEGIN OF ty_item, position TYPE string, number TYPE string, name TYPE string, quantity TYPE string, amount TYPE p LENGTH 12 DECIMALS 2, currency TYPE c LENGTH 5, END OF ty_item,` )
+        ( `BEGIN OF ty_order, name TYPE string, street TYPE string, city TYPE string, sender TYPE string, company TYPE string, date TYPE d, number TYPE string,` )
+        ( `currency TYPE c LENGTH 5, total TYPE p LENGTH 12 DECIMALS 2, note TYPE string, t_items TYPE STANDARD TABLE OF ty_item WITH EMPTY KEY, END OF ty_order.` ) )
+      sep   = |\n| ).
+  ENDMETHOD.
+
+  METHOD fill_delivery.
+    DATA(delivery) = CORRESPONDING ty_delivery( zabapdoc_cl_adoc_docx_demo=>data( ) ).
+    delivery-customer-name = mv_customer.
+    delivery-number = mv_number.
+    delivery-note = mv_note.
+    delivery-logo = logo.
+    document = zabapdoc_cl_adoc_docx=>fill_strict( template = template
+                                                   data     = delivery ).
+    " only now: the values stay when the template does not take delivery data
+    CLEAR mt_fields.
+    mv_preview = zabapdoc_cl_adoc_docx=>read( document )->text( ).
+    mv_status = |Delivery / { lines( delivery-t_items ) } sample items|.
+    mv_code = |TYPES BEGIN OF ty_delivery.\nINCLUDE TYPE zabapdoc_cl_adoc_docx_demo=>ty_s_delivery.\nTYPES logo TYPE xstring.\nTYPES END OF ty_delivery.|.
+  ENDMETHOD.
+
+  METHOD fill_fields.
+    DATA names TYPE string_table.
+    FIELD-SYMBOLS <rows> TYPE STANDARD TABLE.
     DATA(empty) = 0.
-    LOOP AT fields INTO DATA(field).
-      ASSIGN COMPONENT field-name OF STRUCTURE <row> TO FIELD-SYMBOL(<value>).
-      <value> = field-value.
+    mv_code = `TYPES BEGIN OF ty_fields.`.
+    LOOP AT mt_fields INTO DATA(field).
+      INSERT field-name INTO TABLE names.
+      mv_code = |{ mv_code }\nTYPES { field-name } TYPE string.|.
       IF field-value IS INITIAL.
         empty = empty + 1.
       ENDIF.
     ENDLOOP.
-    DATA(filled) = zabapdoc_cl_adoc_docx=>fill_with_log( template = template data = <row> ).
-    IF filled->missing( ) IS NOT INITIAL.
+    mv_code = |{ mv_code }\nTYPES END OF ty_fields.|.
+    DATA(buffer) = z2ui5_cl_utk_util_context=>rtti_create_tab_by_names( names ).
+    ASSIGN buffer->* TO <rows>.
+    INSERT INITIAL LINE INTO TABLE <rows> ASSIGNING FIELD-SYMBOL(<row>).
+    LOOP AT mt_fields INTO field.
+      ASSIGN COMPONENT field-name OF STRUCTURE <row> TO FIELD-SYMBOL(<value>).
+      IF sy-subrc = 0.
+        <value> = field-value.
+      ENDIF.
+    ENDLOOP.
+    DATA(filled) = zabapdoc_cl_adoc_docx=>fill_with_log( template = template
+                                                         data     = <row> ).
+    DATA(missing) = filled->missing( ).
+    IF missing IS NOT INITIAL.
       mv_type = `Error`.
-      mv_status = `Unresolved fields: ` && concat_lines_of( table = filled->missing( ) sep = `, ` ).
+      mv_status = |Unresolved fields: { concat_lines_of( table = missing
+                                                         sep   = `, ` ) }|.
       RETURN.
     ENDIF.
     document = filled->document( ).
     mv_preview = zabapdoc_cl_adoc_docx=>read( document )->text( ).
     IF empty > 0.
       mv_type = `Warning`.
-      mv_status = |{ empty } empty fields. Supply every value before downloading the document.|.
+      mv_status = |{ empty } empty field{ COND #( WHEN empty > 1 THEN `s` ) }. Supply every value before downloading the document.|.
     ELSE.
-      mv_status = |{ lines( names ) } fields filled. The Word file retains the template formatting.|.
+      mv_status = |{ lines( names ) } field{ COND #( WHEN lines( names ) > 1 THEN `s` ) } filled. The Word file retains the template formatting.|.
     ENDIF.
   ENDMETHOD.
 
   METHOD download.
     DATA(uri) = |data:{ mime };base64,{ z2ui5_cl_utk_util_context=>conv_encode_x_base64( content ) }|.
-    client->follow_up_action( val = z2ui5_if_client=>cs_event-download_b64_file
+    client->follow_up_action( val   = z2ui5_if_client=>cs_event-download_b64_file
                               t_arg = VALUE string_table( ( uri ) ( filename ) ) ).
   ENDMETHOD.
 
   METHOD view_display.
-    DATA view TYPE REF TO z2ui5_cl_ui5_view_builder.
-    DATA page TYPE REF TO z2ui5_cl_ui5_view_builder.
-    DATA node TYPE REF TO z2ui5_cl_ui5_view_builder.
-    DATA bar TYPE REF TO z2ui5_cl_ui5_view_builder.
-    DATA body TYPE REF TO z2ui5_cl_ui5_view_builder.
-    DATA grid TYPE REF TO z2ui5_cl_ui5_view_builder.
-    DATA left TYPE REF TO z2ui5_cl_ui5_view_builder.
-    DATA right TYPE REF TO z2ui5_cl_ui5_view_builder.
-    DATA list TYPE REF TO z2ui5_cl_ui5_view_builder.
-    DATA cell TYPE REF TO z2ui5_cl_ui5_view_builder.
-
-    view = z2ui5_cl_ui5_view_builder=>factory( )->ele( n = `View` ns = `mvc`
+    DATA(view) = z2ui5_cl_ui5_view_builder=>factory( )->ele( n = `View` ns = `mvc`
         )->a( n = `xmlns` v = `sap.m`
         )->a( n = `xmlns:mvc` v = `sap.ui.core.mvc`
         )->a( n = `xmlns:l` v = `sap.ui.layout`
         )->a( n = `xmlns:z2ui5` v = `z2ui5.cc`
         )->a( n = `displayBlock` v = `true`
         )->a( n = `height` v = `100%` ).
-    page = view->ele( `Page`
+    DATA(page) = view->ele( `Page`
         )->a( n = `title` v = `Word Template Editor`
         )->a( n = `showNavButton` b = client->check_app_prev_stack( )
         )->a( n = `navButtonPress` v = client->_event_nav_app_leave( ) ).
-    node = page->ele( `subHeader` ).
-    bar = node->ele( `OverflowToolbar` ).
+    DATA(node) = page->ele( `subHeader` ).
+    DATA(bar) = node->ele( `OverflowToolbar` ).
     bar->tag( `Button`
         )->a( n = `text` v = `Example`
         )->a( n = `press` v = client->_event( `EXAMPLE` )
@@ -302,31 +336,31 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
         )->a( n = `type` v = `Emphasized` ).
     bar->tag( `Link` )->a( n = `text` v = `Studio` )->a( n = `href` v = `https://abap-documents.github.io/app-document-studio/` )->a( n = `target` v = `_blank` ).
     bar->tag( `Link` )->a( n = `text` v = `Docs` )->a( n = `href` v = `https://abap-documents.github.io/docs/` )->a( n = `target` v = `_blank` ).
-    body = page->ele( `VBox`
+    DATA(body) = page->ele( `VBox`
         )->a( n = `class` v = `sapUiResponsiveContentPadding` ).
     body->tag( `MessageStrip`
         )->a( n = `text` v = client->_bind( mv_status )
         )->a( n = `type` v = client->_bind( mv_type )
         )->a( n = `showIcon` v = `true`
         )->a( n = `class` v = `sapUiSmallMarginBottom` ).
-    grid = body->ele( n = `Grid` ns = `l`
+    DATA(grid) = body->ele( n = `Grid` ns = `l`
         )->a( n = `defaultSpan` v = `XL6 L6 M12 S12`
         )->a( n = `hSpacing` v = `1`
         )->a( n = `vSpacing` v = `1`
         )->a( n = `containerQuery` v = `true` ).
-    left = grid->ele( `Panel`
+    DATA(left) = grid->ele( `Panel`
         )->a( n = `headerText` v = `Template fields` ).
-    right = grid->ele( `Panel`
+    DATA(right) = grid->ele( `Panel`
         )->a( n = `headerText` v = `Document text` ).
     left->tag( `Text`
         )->a( n = `text` v = `Open a DOCX with simple text placeholders or download the sample template.` ).
-    list = left->ele( `Table`
+    DATA(list) = left->ele( `Table`
         )->a( n = `items` v = client->_bind( mt_fields )
         )->a( n = `noDataText` v = `No entries`
         )->a( n = `growing` v = `true`
         )->a( n = `growingThreshold` v = `30` ).
     node = list->ele( `columns` ).
-    cell = node->ele( `Column` ).
+    DATA(cell) = node->ele( `Column` ).
     cell->tag( `Text`
         )->a( n = `text` v = `Field` ).
     cell = node->ele( `Column`
@@ -371,7 +405,7 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
 
     node = body->ele( `Panel` )->a( n = `headerText` v = `Delivery template with repeating items and optional note` ).
     node->tag( `Link` )->a( n = `text` v = `Quotation, order confirmation and pro forma templates` )->a( n = `href` v = `https://github.com/abap-documents/templates/tree/main/word` )->a( n = `target` v = `_blank` ).
-    node->tag( `Text` )->a( n = `text` v = `Business templates use sample addresses and EUR. Enter material, name, quantity and amount separated by semicolons.` ).
+    node->tag( `Text` )->a( n = `text` v = `Business templates use a sample city, a sample date and EUR. Enter material, name, quantity and amount separated by semicolons.` ).
     node->tag( `TextArea` )->a( n = `value` v = client->_bind( mv_rows ) )->a( n = `width` v = `100%` ).
     node->tag( `CheckBox` )->a( n = `text` v = `Use delivery data for this template` )->a( n = `selected` v = client->_bind( mv_delivery ) ).
     node->tag( `Input` )->a( n = `value` v = client->_bind( mv_number ) )->a( n = `placeholder` v = `Order number` ).

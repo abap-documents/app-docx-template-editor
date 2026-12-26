@@ -34,6 +34,13 @@ try {
   await page.getByText("3 fields filled", {exact: false}).first().waitFor({timeout: 15000});
   assert.ok((await page.locator("input").evaluateAll(all => all.map(e => e.value))).includes("Alex Miller"));
 
+  // A file that is no Word document is refused; the current template and its values stay.
+  await page.locator("input[type=file]").nth(0).setInputFiles({name: "broken.docx", mimeType: "application/octet-stream", buffer: Buffer.from("no Word file")});
+  await page.getByText("3 fields filled", {exact: false}).first().waitFor({state: "hidden", timeout: 15000});
+  await click("Preview");
+  await page.getByText("3 fields filled", {exact: false}).first().waitFor({timeout: 15000});
+  assert.ok((await page.locator("input").evaluateAll(all => all.map(e => e.value))).includes("Alex Miller"));
+
   await click("Delivery example");
   await visible("sample items");
   await page.evaluate(app => sessionStorage.setItem("adoc.transfer." + app, JSON.stringify({
