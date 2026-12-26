@@ -38,6 +38,7 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
   METHOD z2ui5_if_app~main.
     me->client = client.
     DATA(event) = client->get_event( ).
+    DATA(with_delivery) = mv_delivery.
     TRY.
         IF client->check_on_init( ) OR event = `EXAMPLE`.
           CLEAR: mv_delivery, logo.
@@ -88,6 +89,11 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
       CATCH cx_root INTO DATA(error).
         mv_type = `Error`.
         mv_status = error->get_text( ).
+        IF event = `PICTURE`.
+          " the logo is not used: the template goes on as before
+          CLEAR logo.
+          mv_delivery = with_delivery.
+        ENDIF.
         CLEAR: document, mv_preview, mv_original, mv_markers.
     ENDTRY.
     CLEAR: mv_upload, mv_filename.
@@ -190,8 +196,9 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
       delivery-number = mv_number.
       delivery-note = mv_note.
       delivery-logo = logo.
-      CLEAR mt_fields.
       document = zabapdoc_cl_adoc_docx=>fill_strict( template = template data = delivery ).
+      " only now: the values stay when the template does not take delivery data
+      CLEAR mt_fields.
       mv_preview = zabapdoc_cl_adoc_docx=>read( document )->text( ).
       mv_status = |Delivery / { lines( delivery-t_items ) } sample items|.
       mv_code = |TYPES BEGIN OF ty_delivery.\nINCLUDE TYPE zabapdoc_cl_adoc_docx_demo=>ty_s_delivery.\nTYPES logo TYPE xstring.\nTYPES END OF ty_delivery.|.
