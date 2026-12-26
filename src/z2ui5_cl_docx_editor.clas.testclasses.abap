@@ -6,6 +6,7 @@ CLASS ltcl_app DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
     METHODS example FOR TESTING.
     METHODS quotation FOR TESTING.
     METHODS reject_complex FOR TESTING.
+    METHODS delivery_keeps_fields FOR TESTING.
 ENDCLASS.
 
 CLASS ltcl_app IMPLEMENTATION.
@@ -44,5 +45,22 @@ CLASS ltcl_app IMPLEMENTATION.
     app->mv_type = `Success`.
     app->refresh( ).
     cl_abap_unit_assert=>assert_char_cp( act = app->mv_preview exp = `*Studio customer*` ).
+  ENDMETHOD.
+  METHOD delivery_keeps_fields.
+    " Delivery data for a template that does not take them: the values typed for it stay.
+    DATA(app) = NEW z2ui5_cl_docx_editor( ).
+    app->example( ).
+    app->mt_fields[ name = `CUSTOMER` ]-value = `Robin Smith`.
+    app->mv_delivery = abap_true.
+    TRY.
+        app->refresh( ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
+    app->mv_delivery = abap_false.
+    app->mv_type = `Success`.
+    app->refresh( ).
+    cl_abap_unit_assert=>assert_equals( act = app->mv_type exp = `Success` ).
+    cl_abap_unit_assert=>assert_char_cp( act = app->mv_preview exp = `*Robin Smith*` ).
   ENDMETHOD.
 ENDCLASS.

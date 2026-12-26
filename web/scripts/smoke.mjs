@@ -26,6 +26,14 @@ try {
   assert.equal(file.suggestedFilename(), "filled.docx");
   const content = await fs.readFile(await file.path());
   assert.ok(content.includes("PK"), "Unexpected export content");
+  // A logo for a template without delivery data is refused; the template stays usable with its values.
+  await page.locator("input[type=file]").nth(1).setInputFiles({name: "logo.png", mimeType: "image/png", buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64")});
+  await visible("unresolved placeholders");
+  await click("Preview");
+  await page.getByText("3 fields filled", {exact: false}).first().waitFor({timeout: 15000});
+  assert.ok((await page.locator("input").evaluateAll(all => all.map(e => e.value))).includes("Alex Miller"));
+
   await click("Delivery example");
   await visible("sample items");
   await page.evaluate(app => sessionStorage.setItem("adoc.transfer." + app, JSON.stringify({
