@@ -41,6 +41,18 @@ the revisions in [.github/upstream.json](.github/upstream.json) under
 app's ABAP Unit tests on the transpiled framework. Run `npm run test:unit`
 to repeat just the ABAP tests.
 
+`abaplint.jsonc` enables every abaplint rule except the ones it sets to `false`.
+The file has no comments because the compatibility check reads it as plain JSON:
+
+- `object_naming`, `class_attribute_names`, `local_variable_names`,
+  `method_parameter_names`, `no_prefixes`: the names follow the abap2UI5 style.
+- `no_public_attributes`: abap2UI5 binds public attributes.
+- `no_dynamic_stuff`: the fields come from the opened template.
+- `keep_single_parameter_on_one_line`: contradicts the layout of the view chain.
+- `no_inline_in_optional_branches`: contradicts `prefer_inline`.
+- `prefer_raise_exception_new`: needs ABAP 7.52, the source is for 7.50.
+- `check_subrc`, `sy_modification`: the generated 7.02 code does not follow them.
+
 ## Browser demo
 
 The [PDF editor](https://github.com/abap-documents/app-pdf-form-editor) provides
@@ -71,20 +83,20 @@ The shared workflows check Standard ABAP 7.50 syntax, transpiled unit tests and 
 
 The compatibility workflow checks Cloud syntax and rewrites a copy for Standard ABAP 7.02. Run `npm ci && npm run prepare:deps && npx adoc-app-compat` locally. Use the generated `702` branch with the corresponding [dependency revisions](.github/702.json) on older systems. Syntax checks do not verify SAP activation, UI5 runtime or platform-specific APIs.
 
-Open a [business template](https://github.com/abap-documents/templates/tree/main/word) for a quotation, order confirmation or pro forma invoice. The editor recognizes COMPANY and the T_ITEMS loop. Set the customer, note and item rows in the delivery panel. The sample uses EUR, fixed addresses, date and document number. Use the exported ABAP type with your own business data before sending a document.
+Open a [business template](https://github.com/abap-documents/templates/tree/main/word) for a quotation, order confirmation or pro forma invoice. The editor recognizes COMPANY and the T_ITEMS loop. Set the customer, note and item rows in the delivery panel. Company, street and document number are editable too. The sample uses EUR and a fixed city and date. Use the exported ABAP type with your own business data before sending a document.
 
 Open this editor from a [Studio project](https://abap-documents.github.io/app-document-studio/projects.html) on the same origin. The editor consumes the transfer once in the same tab. Use synthetic data only. Return to Studio to change the source project.
 
-Use neutral placeholder images. Replaced source images stay in the Word archive. The example city and date remain fixed in business template mode.
+Use neutral placeholder images. Replaced source images stay in the Word archive.
 
-## 0.3.0
+### Return to Studio
 
 Return processed editor fields to the originating Studio project.
 
 Use Preview or another editor action before choosing Return snapshot to Studio. The browser sends the latest processed field values back to the same tab, not an uploaded file. Save a project revision there. The standalone editor never creates a return transfer.
 
-## 0.4.0
+### Tools menu
 
-Add a tools menu, navigation between editors and local text undo and redo.
+The browser demo has a tools menu, navigation between editors and local text undo and redo.
 
-Use Alt+M to open the menu. Alt+Z and Alt+Y step through the last 50 text input events on still-mounted fields. Re-rendered controls, files and server actions are outside that history. Process the edited data with Preview before returning to Studio. Menu links open separate tabs.
+Use Alt+M to open the menu, on a Mac the Option key. Alt+Z and Alt+Y step through the last 50 text input events on still-mounted fields. Re-rendered controls, files and server actions are outside that history. Process the edited data with Preview before returning to Studio. Menu links open separate tabs.

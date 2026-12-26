@@ -8,6 +8,10 @@ The tools menu also opens with the Option key of a Mac: Option+M, Z and Y arrive
 
 A delivery logo for a template without delivery data no longer costs the field values. The logo switched the template to delivery data, the values typed for its fields were dropped, and Preview went on reporting "unresolved placeholders". The logo is still refused with that message; the template keeps its values and mode.
 
+An uploaded file that is no Word document is refused and the current template keeps its field values. Until now the broken file replaced the template, and every later action failed.
+
+A business template is recognized with lower case markers such as {#t_items} too, as the library fills them in any case. A wrong item row is reported with its number. The logo limit is the 2 MB the message names; files up to 3 MB passed. Example also clears the note of an earlier delivery.
+
 Built with abap-docx 0.6.1: nested blocks within one paragraph are filled, and an empty date stays empty.
 
 ## 0.5.0
