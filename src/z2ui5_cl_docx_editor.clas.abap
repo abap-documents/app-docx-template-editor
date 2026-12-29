@@ -111,16 +111,16 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
         mv_type = `Success`.
         " Downloads always use the current input, even without a prior preview.
         refresh( ).
+        IF event = `TEMPLATE`.
+          download( content  = template
+                    mime     = `application/vnd.openxmlformats-officedocument.wordprocessingml.document`
+                    filename = `template.docx` ).
+        ENDIF.
         IF mv_type <> `Error`.
           IF event = `CODE`.
             download( content  = z2ui5_cl_utk_util_context=>conv_get_xstring_by_string( mv_code )
                       mime     = `text/plain`
                       filename = `fields.abap` ).
-          ENDIF.
-          IF event = `TEMPLATE`.
-            download( content  = template
-                      mime     = `application/vnd.openxmlformats-officedocument.wordprocessingml.document`
-                      filename = `template.docx` ).
           ENDIF.
           IF event = `DOCX` AND mv_type = `Success`.
             download( content  = document
@@ -136,7 +136,7 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
           CLEAR logo.
           mv_delivery = with_delivery.
         ENDIF.
-        CLEAR: document, mv_preview, mv_original, mv_markers.
+        CLEAR: document, mv_preview.
     ENDTRY.
     CLEAR: mv_upload, mv_filename.
     view_display( ).
@@ -203,25 +203,41 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
     DATA parts TYPE string_table.
     DATA(order) = VALUE ty_order( name = mv_customer street = mv_address city = `10115 Berlin`
                                   sender = mv_company company = mv_company date = `20261222` number = mv_number currency = `EUR` note = mv_note ).
-    SPLIT mv_rows AT |\n| INTO TABLE rows.
-    IF rows IS INITIAL OR lines( rows ) > 100.
-      RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Enter 1 to 100 order items.`.
-    ENDIF.
+    SPLIT replace( val  = mv_rows
+                   sub  = |\r|
+                   with = ``
+                   occ  = 0 ) AT |\n| INTO TABLE rows.
     LOOP AT rows INTO DATA(line).
       DATA(idx) = sy-tabix.
+      " the line break at the end of pasted rows and an empty row between them are no item
+      IF condense( line ) = ``.
+        CONTINUE.
+      ENDIF.
       SPLIT line AT `;` INTO TABLE parts.
-      IF lines( parts ) <> 4 OR parts[ 4 ] IS INITIAL.
+      IF lines( parts ) <> 4 OR condense( parts[ 4 ] ) = ``.
         RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = |Row { idx }: use material;name;quantity;amount.|.
       ENDIF.
-      DATA(item) = VALUE ty_item( position = |{ idx }| number = parts[ 1 ] name = parts[ 2 ] quantity = parts[ 3 ] amount = parts[ 4 ] currency = order-currency ).
+      " a comma is no part of a number here: 1,200 means something else in every country
+      DATA(text) = replace( val  = condense( parts[ 4 ] )
+                            sub  = `,`
+                            with = `?` ).
+      TRY.
+          DATA(amount) = CONV ty_item-amount( text ).
+        CATCH cx_sy_conversion_error.
+          RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = |Row { idx }: write the amount "{ condense( parts[ 4 ] ) }" as a number like 100.00.|.
+      ENDTRY.
+      DATA(item) = VALUE ty_item( position = |{ lines( order-t_items ) + 1 }| number = parts[ 1 ] name = parts[ 2 ] quantity = parts[ 3 ] amount = amount currency = order-currency ).
       INSERT item INTO TABLE order-t_items.
-      order-total = order-total + item-amount.
+      order-total = order-total + amount.
     ENDLOOP.
+    IF order-t_items IS INITIAL OR lines( order-t_items ) > 100.
+      RAISE EXCEPTION TYPE z2ui5_cx_utk_util_error EXPORTING val = `Enter 1 to 100 order items.`.
+    ENDIF.
     CLEAR mt_fields.
     document = zabapdoc_cl_adoc_docx=>fill_strict( template = template
                                                    data     = order ).
     mv_preview = zabapdoc_cl_adoc_docx=>read( document )->text( ).
-    mv_status = |Business template / { lines( rows ) } items / { order-total } EUR / sample city and date|.
+    mv_status = |Business template / { lines( order-t_items ) } items / { order-total } EUR / sample city and date|.
     mv_code = concat_lines_of(
       table = VALUE string_table(
         ( `TYPES: BEGIN OF ty_item, position TYPE string, number TYPE string, name TYPE string, quantity TYPE string, amount TYPE p LENGTH 12 DECIMALS 2, currency TYPE c LENGTH 5, END OF ty_item,` )
@@ -410,16 +426,54 @@ CLASS z2ui5_cl_docx_editor IMPLEMENTATION.
         )->a( n = `editable` v = `false` ).
 
     node = body->ele( `Panel` )->a( n = `headerText` v = `Delivery template with repeating items and optional note` ).
-    node->tag( `Link` )->a( n = `text` v = `Quotation, order confirmation and pro forma templates` )->a( n = `href` v = `https://github.com/abap-documents/templates/tree/main/word` )->a( n = `target` v = `_blank` ).
+    node->tag( `Link` )->a( n = `text` v = `Quotation, order confirmation and pro forma templates` )->a( n = `href` v = `https://github.com/abap-documents/templates/tree/main/word`
+        )->a( n = `target` v = `_blank` )->a( n = `class` v = `sapUiTinyMarginEnd` ).
     node->tag( `Text` )->a( n = `text` v = `Business templates use a sample city, a sample date and EUR. Enter material, name, quantity and amount separated by semicolons.` ).
     node->tag( `Label` )->a( n = `text` v = `Order items` )->a( n = `labelFor` v = `rows` )->a( n = `width` v = `100%` )->a( n = `class` v = `sapUiSmallMarginTop` ).
     node->tag( `TextArea` )->a( n = `id` v = `rows` )->a( n = `value` v = client->_bind( mv_rows ) )->a( n = `width` v = `100%` ).
     node->tag( `CheckBox` )->a( n = `text` v = `Use delivery data for this template` )->a( n = `selected` v = client->_bind( mv_delivery ) ).
-    node->tag( `Input` )->a( n = `value` v = client->_bind( mv_number ) )->a( n = `placeholder` v = `Order number` ).
-    node->tag( `Input` )->a( n = `value` v = client->_bind( mv_company ) )->a( n = `placeholder` v = `Company for business templates` ).
-    node->tag( `Input` )->a( n = `value` v = client->_bind( mv_address ) )->a( n = `placeholder` v = `Street for business templates` ).
-    node->tag( `Input` )->a( n = `value` v = client->_bind( mv_customer ) )->a( n = `placeholder` v = `Customer name` ).
-    node->tag( `TextArea` )->a( n = `value` v = client->_bind( mv_note ) )->a( n = `width` v = `100%` )->a( n = `placeholder` v = `Paste a text block for the conditional note` ).
+    node->tag( `Label`
+        )->a( n = `text` v = `Order number`
+        )->a( n = `labelFor` v = `number`
+        )->a( n = `width` v = `100%`
+        )->a( n = `class` v = `sapUiSmallMarginTop` ).
+    node->tag( `Input`
+        )->a( n = `id` v = `number`
+        )->a( n = `value` v = client->_bind( mv_number ) ).
+    node->tag( `Label`
+        )->a( n = `text` v = `Company for business templates`
+        )->a( n = `labelFor` v = `company`
+        )->a( n = `width` v = `100%`
+        )->a( n = `class` v = `sapUiSmallMarginTop` ).
+    node->tag( `Input`
+        )->a( n = `id` v = `company`
+        )->a( n = `value` v = client->_bind( mv_company ) ).
+    node->tag( `Label`
+        )->a( n = `text` v = `Street for business templates`
+        )->a( n = `labelFor` v = `street`
+        )->a( n = `width` v = `100%`
+        )->a( n = `class` v = `sapUiSmallMarginTop` ).
+    node->tag( `Input`
+        )->a( n = `id` v = `street`
+        )->a( n = `value` v = client->_bind( mv_address ) ).
+    node->tag( `Label`
+        )->a( n = `text` v = `Customer name`
+        )->a( n = `labelFor` v = `customer`
+        )->a( n = `width` v = `100%`
+        )->a( n = `class` v = `sapUiSmallMarginTop` ).
+    node->tag( `Input`
+        )->a( n = `id` v = `customer`
+        )->a( n = `value` v = client->_bind( mv_customer ) ).
+    node->tag( `Label`
+        )->a( n = `text` v = `Note (printed only when it is filled)`
+        )->a( n = `labelFor` v = `note`
+        )->a( n = `width` v = `100%`
+        )->a( n = `class` v = `sapUiSmallMarginTop` ).
+    node->tag( `TextArea`
+        )->a( n = `id` v = `note`
+        )->a( n = `value` v = client->_bind( mv_note )
+        )->a( n = `width` v = `100%`
+        )->a( n = `placeholder` v = `Paste a text block for the conditional note` ).
     node->tag( n = `FileUploader` ns = `z2ui5`
         )->a( n = `value` v = client->_bind( mv_upload )
         )->a( n = `path` v = client->_bind( mv_filename )

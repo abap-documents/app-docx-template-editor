@@ -9,6 +9,8 @@ CLASS ltcl_app DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
     METHODS delivery_keeps_fields FOR TESTING.
     METHODS lower_case_markers FOR TESTING.
     METHODS wrong_item_row FOR TESTING.
+    METHODS item_rows_of_a_file FOR TESTING.
+    METHODS wrong_amount FOR TESTING.
     METHODS empty_field_warns FOR TESTING.
     METHODS refused_file_keeps_template FOR TESTING.
 ENDCLASS.
@@ -98,6 +100,37 @@ CLASS ltcl_app IMPLEMENTATION.
         cl_abap_unit_assert=>assert_char_cp( act = error->get_text( ) exp = `*Row 2:*` ).
     ENDTRY.
     cl_abap_unit_assert=>assert_initial( app->document ).
+  ENDMETHOD.
+
+  METHOD item_rows_of_a_file.
+    " Rows copied from a file end with a line break, have Windows line ends or an empty row between them.
+    DATA(app) = NEW z2ui5_cl_docx_editor( ).
+    DATA(doc) = zabapdoc_cl_adoc_docx=>create( ).
+    doc->paragraph( `{COMPANY}` ).
+    doc->paragraph( `{#T_ITEMS}` ).
+    doc->paragraph( `{POSITION} {NAME}` ).
+    doc->paragraph( `{/T_ITEMS}` ).
+    app->template = doc->render( ).
+    app->mv_type = `Success`.
+    app->mv_rows = |10;Blue paper;1 box;5.00\r\n\r\n20;Ink;1 unit; 2.50 \r\n|.
+    app->refresh( ).
+    cl_abap_unit_assert=>assert_equals( act = app->mv_type exp = `Success` ).
+    cl_abap_unit_assert=>assert_char_cp( act = app->mv_preview exp = `*1 Blue paper*2 Ink*` ).
+    cl_abap_unit_assert=>assert_char_cp( act = app->mv_status exp = `*2 items / 7.50 EUR*` ).
+  ENDMETHOD.
+
+  METHOD wrong_amount.
+    " The message names the row and what the amount looks like.
+    DATA(app) = NEW z2ui5_cl_docx_editor( ).
+    LOOP AT VALUE string_table( ( `100,00` ) ( `ten` ) ( `1.200,50` ) ( `99999999999999999999999999` ) ) INTO DATA(amount).
+      app->mv_rows = |10;Blue paper;1 box;5.00\n20;Ink;1 unit;{ amount }|.
+      TRY.
+          app->fill_order( ).
+          cl_abap_unit_assert=>fail( amount ).
+        CATCH z2ui5_cx_utk_util_error INTO DATA(error).
+          cl_abap_unit_assert=>assert_char_cp( act = error->get_text( ) exp = `*Row 2:*amount*100.00*` ).
+      ENDTRY.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD empty_field_warns.

@@ -2,6 +2,16 @@
 
 ## 0.5.2
 
+Order items of a business template can be pasted from a file. The line break behind the last row, Windows line ends and empty rows between the items were refused with "Row 3: use material;name;quantity;amount.".
+
+An amount that is no number is reported with its row and an example, `Row 2: write the amount "100,00" as a number like 100.00.`. The message was the raw text of the conversion error.
+
+Template downloads the current template even if the editor can only inspect it. For a template with loops, pictures or conditions the button did nothing.
+
+After an error the original template and its placeholders stay on the page. Only the filled preview is empty.
+
+Order number, company, street, customer and note have a label. They only had a placeholder, which is gone as soon as the field is filled.
+
 A screen reader names every field by its label, and a click on a label goes to its field. The labels stood above the fields without a connection. The field for the order items of a business template has a label now.
 
 ## 0.5.1
