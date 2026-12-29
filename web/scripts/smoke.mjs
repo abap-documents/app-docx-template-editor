@@ -22,7 +22,8 @@ try {
   await page.goto(url, {waitUntil: "domcontentloaded"});
   await visible("3 fields filled");
   // Every field has the name its label shows.
-  for (const name of ["Detected placeholders", "Filled preview", "Original template", "Order items"])
+  for (const name of ["Detected placeholders", "Filled preview", "Original template", "Order items", "Order number", "Customer name",
+    "Company for business templates", "Street for business templates", "Note (printed only when it is filled)"])
     assert.equal(await page.getByRole("textbox", {name, exact: true}).count(), 1, name);
 
   const [file] = await Promise.all([page.waitForEvent("download"), click("Filled DOCX")]);
