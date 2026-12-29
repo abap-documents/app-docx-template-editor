@@ -17,21 +17,32 @@ ENDCLASS.
 
 CLASS ltcl_app IMPLEMENTATION.
   METHOD example.
-    DATA(app) = NEW z2ui5_cl_docx_editor( ).
+    DATA app TYPE REF TO z2ui5_cl_docx_editor.
+    CREATE OBJECT app TYPE z2ui5_cl_docx_editor.
     app->example( ).
     app->mv_type = `Success`.
     app->refresh( ).
     cl_abap_unit_assert=>assert_not_initial( app->mv_status ).
     cl_abap_unit_assert=>assert_equals( act = lines( app->mt_fields ) exp = 3 ).
     cl_abap_unit_assert=>assert_char_cp( act = app->mv_preview exp = `*4711*Alex Miller*Dock 4*` ).
-    app->mt_fields[ name = `CUSTOMER` ]-value = `A & B`.
+    FIELD-SYMBOLS <temp1> LIKE LINE OF app->mt_fields.
+    DATA temp2 LIKE sy-tabix.
+    temp2 = sy-tabix.
+    READ TABLE app->mt_fields WITH KEY name = `CUSTOMER` ASSIGNING <temp1>.
+    sy-tabix = temp2.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    <temp1>-value = `A & B`.
     app->refresh( ).
     cl_abap_unit_assert=>assert_char_cp( act = app->mv_preview exp = `*A & B*` ).
   ENDMETHOD.
 
   METHOD quotation.
-    DATA(app) = NEW z2ui5_cl_docx_editor( ).
-    DATA(doc) = zabapdoc_cl_adoc_docx=>create( ).
+    DATA app TYPE REF TO z2ui5_cl_docx_editor.
+    CREATE OBJECT app TYPE z2ui5_cl_docx_editor.
+    DATA doc TYPE REF TO zabapdoc_cl_adoc_docx_doc.
+    doc = zabapdoc_cl_adoc_docx=>create( ).
     doc->paragraph( `{COMPANY}` ).
     doc->paragraph( `{#T_ITEMS}` ).
     doc->paragraph( `{NAME}` ).
@@ -43,7 +54,8 @@ CLASS ltcl_app IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD reject_complex.
-    DATA(app) = NEW z2ui5_cl_docx_editor( ).
+    DATA app TYPE REF TO z2ui5_cl_docx_editor.
+    CREATE OBJECT app TYPE z2ui5_cl_docx_editor.
     app->template = zabapdoc_cl_adoc_docx_demo=>template( ).
     app->refresh( ).
     cl_abap_unit_assert=>assert_initial( app->document ).
@@ -57,9 +69,18 @@ CLASS ltcl_app IMPLEMENTATION.
 
   METHOD delivery_keeps_fields.
     " Delivery data for a template that does not take them: the values typed for it stay.
-    DATA(app) = NEW z2ui5_cl_docx_editor( ).
+    DATA app TYPE REF TO z2ui5_cl_docx_editor.
+    CREATE OBJECT app TYPE z2ui5_cl_docx_editor.
     app->example( ).
-    app->mt_fields[ name = `CUSTOMER` ]-value = `Robin Smith`.
+    FIELD-SYMBOLS <temp3> LIKE LINE OF app->mt_fields.
+    DATA temp4 LIKE sy-tabix.
+    temp4 = sy-tabix.
+    READ TABLE app->mt_fields WITH KEY name = `CUSTOMER` ASSIGNING <temp3>.
+    sy-tabix = temp4.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    <temp3>-value = `Robin Smith`.
     app->mv_delivery = abap_true.
     TRY.
         app->refresh( ).
@@ -75,8 +96,10 @@ CLASS ltcl_app IMPLEMENTATION.
 
   METHOD lower_case_markers.
     " The library takes names in any case, so the business template is recognized in any case.
-    DATA(app) = NEW z2ui5_cl_docx_editor( ).
-    DATA(doc) = zabapdoc_cl_adoc_docx=>create( ).
+    DATA app TYPE REF TO z2ui5_cl_docx_editor.
+    CREATE OBJECT app TYPE z2ui5_cl_docx_editor.
+    DATA doc TYPE REF TO zabapdoc_cl_adoc_docx_doc.
+    doc = zabapdoc_cl_adoc_docx=>create( ).
     doc->paragraph( `{company}` ).
     doc->paragraph( `{#t_items}` ).
     doc->paragraph( `{name}` ).
@@ -91,12 +114,14 @@ CLASS ltcl_app IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD wrong_item_row.
-    DATA(app) = NEW z2ui5_cl_docx_editor( ).
+    DATA app TYPE REF TO z2ui5_cl_docx_editor.
+    CREATE OBJECT app TYPE z2ui5_cl_docx_editor.
     app->mv_rows = |10;Blue paper;1 box;5.00\n20;Ink;1 unit|.
     TRY.
         app->fill_order( ).
         cl_abap_unit_assert=>fail( ).
-      CATCH z2ui5_cx_utk_util_error INTO DATA(error).
+        DATA error TYPE REF TO z2ui5_cx_utk_util_error.
+      CATCH z2ui5_cx_utk_util_error INTO error.
         cl_abap_unit_assert=>assert_char_cp( act = error->get_text( ) exp = `*Row 2:*` ).
     ENDTRY.
     cl_abap_unit_assert=>assert_initial( app->document ).
@@ -104,8 +129,10 @@ CLASS ltcl_app IMPLEMENTATION.
 
   METHOD item_rows_of_a_file.
     " Rows copied from a file end with a line break, have Windows line ends or an empty row between them.
-    DATA(app) = NEW z2ui5_cl_docx_editor( ).
-    DATA(doc) = zabapdoc_cl_adoc_docx=>create( ).
+    DATA app TYPE REF TO z2ui5_cl_docx_editor.
+    CREATE OBJECT app TYPE z2ui5_cl_docx_editor.
+    DATA doc TYPE REF TO zabapdoc_cl_adoc_docx_doc.
+    doc = zabapdoc_cl_adoc_docx=>create( ).
     doc->paragraph( `{COMPANY}` ).
     doc->paragraph( `{#T_ITEMS}` ).
     doc->paragraph( `{POSITION} {NAME}` ).
@@ -121,22 +148,42 @@ CLASS ltcl_app IMPLEMENTATION.
 
   METHOD wrong_amount.
     " The message names the row and what the amount looks like.
-    DATA(app) = NEW z2ui5_cl_docx_editor( ).
-    LOOP AT VALUE string_table( ( `100,00` ) ( `ten` ) ( `1.200,50` ) ( `99999999999999999999999999` ) ) INTO DATA(amount).
+    DATA app TYPE REF TO z2ui5_cl_docx_editor.
+    CREATE OBJECT app TYPE z2ui5_cl_docx_editor.
+    DATA temp1 TYPE string_table.
+    CLEAR temp1.
+    INSERT `100,00` INTO TABLE temp1.
+    INSERT `ten` INTO TABLE temp1.
+    INSERT `1.200,50` INTO TABLE temp1.
+    INSERT `99999999999999999999999999` INTO TABLE temp1.
+    DATA temp5 LIKE temp1.
+    temp5 = temp1.
+    DATA amount LIKE LINE OF temp5.
+    LOOP AT temp5 INTO amount.
       app->mv_rows = |10;Blue paper;1 box;5.00\n20;Ink;1 unit;{ amount }|.
       TRY.
           app->fill_order( ).
           cl_abap_unit_assert=>fail( amount ).
-        CATCH z2ui5_cx_utk_util_error INTO DATA(error).
+          DATA error TYPE REF TO z2ui5_cx_utk_util_error.
+        CATCH z2ui5_cx_utk_util_error INTO error.
           cl_abap_unit_assert=>assert_char_cp( act = error->get_text( ) exp = `*Row 2:*amount*100.00*` ).
       ENDTRY.
     ENDLOOP.
   ENDMETHOD.
 
   METHOD empty_field_warns.
-    DATA(app) = NEW z2ui5_cl_docx_editor( ).
+    DATA app TYPE REF TO z2ui5_cl_docx_editor.
+    CREATE OBJECT app TYPE z2ui5_cl_docx_editor.
     app->example( ).
-    CLEAR app->mt_fields[ name = `LOCATION` ]-value.
+    FIELD-SYMBOLS <temp6> LIKE LINE OF app->mt_fields.
+    DATA temp7 LIKE sy-tabix.
+    temp7 = sy-tabix.
+    READ TABLE app->mt_fields WITH KEY name = `LOCATION` ASSIGNING <temp6>.
+    sy-tabix = temp7.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    CLEAR <temp6>-value.
     app->mv_type = `Success`.
     app->refresh( ).
     cl_abap_unit_assert=>assert_equals( act = app->mv_type exp = `Warning` ).
@@ -144,9 +191,11 @@ CLASS ltcl_app IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD refused_file_keeps_template.
-    DATA(app) = NEW z2ui5_cl_docx_editor( ).
+    DATA app TYPE REF TO z2ui5_cl_docx_editor.
+    CREATE OBJECT app TYPE z2ui5_cl_docx_editor.
     app->example( ).
-    DATA(template) = app->template.
+    DATA template LIKE app->template.
+    template = app->template.
     TRY.
         app->open_template( z2ui5_cl_utk_util_context=>conv_get_xstring_by_string( `no Word file` ) ).
         cl_abap_unit_assert=>fail( ).
