@@ -9,7 +9,7 @@
   },
   "abap-docx": {
     "url": "https://github.com/abap-documents/abap-docx",
-    "commit": "9fb00611c905b375657fa29e17ec20f6143bb24e"
+    "commit": "bb088a8d7ba6fb8bc7134325ea9eb98efed7b7ef"
   },
   "sap": {
     "url": "https://github.com/abapedia/steampunk-2305-api-intersect-702",
